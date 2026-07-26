@@ -1,0 +1,157 @@
+﻿<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Login da CPS Academy para alunos e professores acessarem cursos, aulas e painel de acompanhamento."
+    />
+    <title>CPS Academy - Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="../vendor/fontawesome/css/all.min.css"
+    />
+    <link rel="stylesheet" href="../css/login.css" />
+    <link rel="stylesheet" href="../css/transitions.css" />
+    <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+  </head>
+  <body>
+    <main class="login-shell">
+      <input
+        class="role-radio"
+        type="radio"
+        name="perfil"
+        id="role-aluno"
+        checked
+      />
+      <input
+        class="role-radio"
+        type="radio"
+        name="perfil"
+        id="role-professor"
+      />
+      <section class="hero-copy" aria-label="Chamada da plataforma">
+        <p>Plataforma de Cursos</p>
+        <h1>
+          Aprenda no seu ritmo,
+          <br />
+          no seu setup.
+        </h1>
+      </section>
+      <section class="login-panel" aria-label="Area de login">
+        <div class="role-switch" aria-label="Escolha o perfil">
+          <label for="role-aluno">
+            <i class="fa-regular fa-user"></i>
+            Aluno
+          </label>
+          <label for="role-professor">
+            <i class="fa-solid fa-graduation-cap"></i>
+            Professor
+          </label>
+        </div>
+        <form class="login-form student-form" action="site.html">
+          <div class="form-heading">
+            <h2>Entrar</h2>
+            <p>Faça login para acessar os cursos</p>
+          </div>
+          <label class="field">
+            <span>
+              <i class="fa-regular fa-envelope"></i>
+              E-mail
+            </span>
+            <input
+              type="email"
+              name="email"
+              placeholder="aluno.cps@etec.sp.gov.br"
+              autocomplete="email"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-solid fa-lock"></i>
+              Senha
+            </span>
+            <input
+              type="password"
+              name="senha"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <button type="submit" class="submit-btn">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i>
+            Entrar
+          </button>
+          <p class="login-feedback" role="status" aria-live="polite"></p>
+          <p class="access-note">Acesso exclusivo para alunos autorizados.</p>
+        </form>
+        <form class="login-form professor-form" action="site.html">
+          <span class="access-chip">
+            <i class="fa-solid fa-shield-halved"></i>
+            Acesso Restrito
+          </span>
+          <div class="form-heading">
+            <h2>Portal do Professor</h2>
+            <p>Acesse com seu e-mail institucional</p>
+          </div>
+          <label class="field">
+            <span>
+              <i class="fa-regular fa-envelope"></i>
+              E-mail
+            </span>
+            <input
+              type="email"
+              name="email"
+              placeholder="professor.cps@etec.sp.gov.br"
+              autocomplete="email"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-solid fa-lock"></i>
+              Senha
+            </span>
+            <input
+              type="password"
+              name="senha"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <button type="submit" class="submit-btn">
+            <i class="fa-solid fa-graduation-cap"></i>
+            Entrar como Professor
+          </button>
+          <p class="login-feedback" role="status" aria-live="polite"></p>
+          <p class="access-note">
+            Acesso exclusivo para professores autorizados.
+          </p>
+        </form>
+      </section>
+    </main>
+    <script src="../js/session.js"></script>
+    <script src="../js/login.js"></script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>
+
+
+

@@ -1,0 +1,131 @@
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+
+const HOST = process.env.FRONTEND_HOST || "127.0.0.1";
+const PORT = Number(process.env.FRONTEND_PORT || 5520);
+const ROOT = path.resolve(__dirname, "..");
+const ALLOWED_TOP_LEVEL = new Set(["html", "css", "js", "assets", "videos", "vendor"]);
+const ALLOWED_ROOT_FILES = new Set(["index.html"]);
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=UTF-8",
+  ".css": "text/css; charset=UTF-8",
+  ".js": "application/javascript; charset=UTF-8",
+  ".json": "application/json; charset=UTF-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".woff2": "font/woff2",
+};
+
+function send(response, status, body, headers = {}) {
+  response.writeHead(status, {
+    "Content-Type": "text/plain; charset=UTF-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    ...headers,
+  });
+  response.end(body);
+}
+
+function securityHeaders(contentType) {
+  return {
+    "Content-Type": contentType,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "media-src 'self' http://127.0.0.1:8020 http://localhost:8020 blob:",
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+      "connect-src 'self' http://127.0.0.1:8020 http://localhost:8020",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+    ].join("; "),
+  };
+}
+
+function requestedFile(urlPath) {
+  const decodedPath = decodeURIComponent(urlPath.split("?")[0]);
+
+  if (decodedPath.includes("\0")) {
+    return null;
+  }
+
+  if (decodedPath === "/" || decodedPath === "") {
+    return path.join(ROOT, "html", "site.html");
+  }
+
+  const normalizedPath = path.posix.normalize(decodedPath).replace(/^\/+/, "");
+  const segments = normalizedPath.split("/");
+
+  if (
+    segments.some((segment) => !segment || segment === "." || segment === ".." || segment.startsWith("."))
+  ) {
+    return null;
+  }
+
+  if (segments.length === 1 && ALLOWED_ROOT_FILES.has(segments[0])) {
+    return path.join(ROOT, segments[0]);
+  }
+
+  if (!ALLOWED_TOP_LEVEL.has(segments[0])) {
+    return null;
+  }
+
+  return path.join(ROOT, ...segments);
+}
+
+const server = http.createServer((request, response) => {
+  if (!["GET", "HEAD"].includes(request.method)) {
+    send(response, 405, "Metodo nao permitido.");
+    return;
+  }
+
+  let filePath;
+
+  try {
+    filePath = requestedFile(request.url || "/");
+  } catch (error) {
+    send(response, 400, "Caminho invalido.");
+    return;
+  }
+
+  if (!filePath || !filePath.startsWith(`${ROOT}${path.sep}`)) {
+    send(response, 403, "Arquivo bloqueado pelo servidor seguro.");
+    return;
+  }
+
+  fs.stat(filePath, (statError, stats) => {
+    if (statError || !stats.isFile()) {
+      send(response, 404, "Arquivo nao encontrado.");
+      return;
+    }
+
+    const contentType = MIME_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+    response.writeHead(200, securityHeaders(contentType));
+
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+
+    fs.createReadStream(filePath).pipe(response);
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Frontend seguro em http://${HOST}:${PORT}/html/site.html`);
+});

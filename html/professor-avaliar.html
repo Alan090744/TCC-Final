@@ -1,0 +1,206 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Painel de avaliação da CPS Academy para registrar nota, feedback e status dos alunos."
+    />
+    <title>Avaliar Alunos</title>
+    <script>
+      (function () {
+        try {
+          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
+          if (session && session.isLoggedIn && session.theme === "dark") {
+            document.documentElement.classList.add("account-theme-dark");
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <style>
+      html.account-theme-dark,
+      html.account-theme-dark body {
+        background: #080d1b;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="../vendor/fontawesome/css/all.min.css"
+    />
+    <link rel="stylesheet" href="../css/professor.css?v=select-chevron-3" />
+    <link rel="stylesheet" href="../css/account.css" />
+    <link rel="stylesheet" href="../css/transitions.css" />
+    <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+  </head>
+  <body>
+    <script>
+      if (document.documentElement.classList.contains("account-theme-dark")) {
+        document.body.classList.add("account-theme-dark");
+      }
+    </script>
+    <header class="teacher-top wrap">
+      <a class="back-link" href="professor.html">
+        <i class="fa-solid fa-arrow-left"></i>
+        Voltar
+      </a>
+    </header>
+    <main class="wrap teacher-main">
+      <nav class="teacher-tabs" aria-label="Areas do painel">
+        <a href="professor.html">
+          <i class="fa-solid fa-video"></i>
+          Vídeo Aulas
+        </a>
+        <a class="active" href="professor-avaliar.html">
+          <i class="fa-solid fa-user-group"></i>
+          Avaliar Alunos
+        </a>
+        <a href="professor-suporte.html">
+          <i class="fa-regular fa-message"></i>
+          Suporte ao Aluno
+        </a>
+      </nav>
+      <div class="section-line">
+        <h1>Avaliar Alunos</h1>
+      </div>
+      <section class="student-list" aria-label="Lista de alunos">
+        <article class="student-card">
+          <span class="avatar">A</span>
+          <div class="student-copy">
+            <h3>Ana Silva</h3>
+            <p>ana@email.com · HTML &amp; CSS</p>
+          </div>
+          <div class="progress-box">
+            <span>Progresso</span>
+            <div class="progress-track">
+              <span style="width: 80%"></span>
+            </div>
+            <strong>80%</strong>
+          </div>
+          <div class="grade-box">
+            <span>Nota</span>
+            <strong>
+              <i class="fa-solid fa-star"></i>
+              9.2
+            </strong>
+          </div>
+          <button class="outline-button" type="button" data-evaluate-student>Avaliar</button>
+        </article>
+        <article class="student-card">
+          <span class="avatar">B</span>
+          <div class="student-copy">
+            <h3>Bruno Costa</h3>
+            <p>bruno@email.com · JavaScript</p>
+          </div>
+          <div class="progress-box">
+            <span>Progresso</span>
+            <div class="progress-track">
+              <span style="width: 45%"></span>
+            </div>
+            <strong>45%</strong>
+          </div>
+          <div class="grade-box">
+            <span>Nota</span>
+            <strong>
+              <i class="fa-solid fa-star"></i>
+              7.5
+            </strong>
+          </div>
+          <button class="outline-button" type="button" data-evaluate-student>Avaliar</button>
+        </article>
+        <article class="student-card">
+          <span class="avatar">C</span>
+          <div class="student-copy">
+            <h3>Carla Souza</h3>
+            <p>carla@email.com · React</p>
+          </div>
+          <div class="progress-box">
+            <span>Progresso</span>
+            <div class="progress-track">
+              <span style="width: 60%"></span>
+            </div>
+            <strong>60%</strong>
+          </div>
+          <div class="grade-box">
+            <span>Nota</span>
+            <em>Pendente</em>
+          </div>
+          <button class="outline-button" type="button" data-evaluate-student>Avaliar</button>
+        </article>
+        <article class="student-card">
+          <span class="avatar">D</span>
+          <div class="student-copy">
+            <h3>Diego Lima</h3>
+            <p>diego@email.com · HTML &amp; CSS</p>
+          </div>
+          <div class="progress-box">
+            <span>Progresso</span>
+            <div class="progress-track">
+              <span style="width: 100%"></span>
+            </div>
+            <strong>100%</strong>
+          </div>
+          <div class="grade-box">
+            <span>Nota</span>
+            <strong>
+              <i class="fa-solid fa-star"></i>
+              10
+            </strong>
+          </div>
+          <button class="outline-button" type="button" data-evaluate-student>Avaliar</button>
+        </article>
+      </section>
+      <section class="evaluation-dialog" data-evaluation-dialog hidden aria-label="Registrar avaliação">
+        <form class="evaluation-form" data-evaluation-form>
+          <div class="publisher-head">
+            <h2 data-evaluation-title>Avaliar aluno</h2>
+            <button class="publisher-close" type="button" data-close-evaluation aria-label="Fechar">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <label class="form-field">
+            <span>Nota final</span>
+            <input type="number" min="0" max="10" step="0.1" data-evaluation-grade />
+          </label>
+          <label class="form-field">
+            <span>Feedback para o aluno</span>
+            <textarea rows="4" data-evaluation-feedback placeholder="Escreva um comentário objetivo sobre desempenho e próximos passos."></textarea>
+          </label>
+          <label class="form-field">
+            <span>Status</span>
+            <select data-evaluation-status>
+              <option value="approved">Aprovado</option>
+              <option value="review">Precisa revisar</option>
+              <option value="pending">Pendente</option>
+            </select>
+          </label>
+          <p class="publisher-feedback" data-evaluation-message role="status" aria-live="polite"></p>
+          <button class="publish-button" type="submit">
+            <i class="fa-solid fa-check"></i>
+            Salvar avaliação
+          </button>
+        </form>
+      </section>
+    </main>
+    <script src="../js/session.js"></script>
+    <script src="../js/account.js?v=teacher-menu-clean"></script>
+    <script src="../js/api.js?v=api-flow-3"></script>
+    <script src="../js/professor.js?v=teacher-functions-8"></script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>
+

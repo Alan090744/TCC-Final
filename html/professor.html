@@ -1,0 +1,220 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Painel do professor da CPS Academy para publicar, listar e gerenciar videoaulas."
+    />
+    <title>Painel do Professor</title>
+    <script>
+      (function () {
+        try {
+          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
+          if (session && session.isLoggedIn && session.theme === "dark") {
+            document.documentElement.classList.add("account-theme-dark");
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <style>
+      html.account-theme-dark,
+      html.account-theme-dark body {
+        background: #080d1b;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="../vendor/fontawesome/css/all.min.css"
+    />
+    <link rel="stylesheet" href="../css/professor.css?v=teacher-captions-4" />
+    <link rel="stylesheet" href="../css/account.css" />
+    <link rel="stylesheet" href="../css/transitions.css" />
+    <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+  </head>
+  <body>
+    <script>
+      if (document.documentElement.classList.contains("account-theme-dark")) {
+        document.body.classList.add("account-theme-dark");
+      }
+    </script>
+    <header class="teacher-top wrap">
+      <a class="back-link" href="login.html">
+        <i class="fa-solid fa-arrow-left"></i>
+        Voltar
+      </a>
+    </header>
+    <main class="wrap teacher-main">
+      <nav class="teacher-tabs" aria-label="Areas do painel">
+        <a class="active" href="professor.html">
+          <i class="fa-solid fa-video"></i>
+          Vídeo Aulas
+        </a>
+        <a href="professor-avaliar.html">
+          <i class="fa-solid fa-user-group"></i>
+          Avaliar Alunos
+        </a>
+        <a href="professor-suporte.html">
+          <i class="fa-regular fa-message"></i>
+          Suporte ao Aluno
+        </a>
+      </nav>
+      <div class="section-line">
+        <h1>Suas Vídeo Aulas</h1>
+        <button class="new-button" type="button" data-open-lesson-form>
+          <i class="fa-solid fa-plus"></i>
+          Nova Aula
+        </button>
+      </div>
+      <section class="lesson-publisher" data-lesson-publisher hidden>
+        <form class="lesson-form" data-lesson-form>
+          <div class="publisher-head">
+            <h3>Publicar Nova Vídeo Aula</h3>
+            <button class="publisher-close" type="button" data-close-lesson-form aria-label="Fechar">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <label class="form-field lesson-title-field">
+            <span>Titulo da Aula</span>
+            <input type="text" placeholder="Ex: Introdu&ccedil;&atilde;o ao Flexbox" data-lesson-title />
+          </label>
+
+          <div class="lesson-form-grid">
+            <label class="form-field">
+              <span>Selecionar Curso</span>
+              <select data-course-select>
+                <option value="">Escolha o curso...</option>
+                <option value="HTML &amp; CSS Completo">HTML &amp; CSS Completo</option>
+                <option value="JavaScript do Zero ao Avan&ccedil;ado">JavaScript do Zero ao Avan&ccedil;ado</option>
+                <option value="React &amp; TypeScript">React &amp; TypeScript</option>
+                <option value="Node.js &amp; Express">Node.js &amp; Express</option>
+                <option value="Python &amp; Django">Python &amp; Django</option>
+                <option value="Banco de Dados SQL &amp; NoSQL">Banco de Dados SQL &amp; NoSQL</option>
+                <option value="Figma para Developers">Figma para Developers</option>
+                <option value="UI/UX Design Avan&ccedil;ado">UI/UX Design Avan&ccedil;ado</option>
+                <option value="Tailwind CSS Masterclass">Tailwind CSS Masterclass</option>
+              </select>
+            </label>
+
+            <label class="form-field">
+              <span>Selecionar T&oacute;pico</span>
+              <select data-topic-select>
+                <option value="">Selecione um curso primeiro</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-field">
+            <span>Fonte do Vídeo</span>
+            <div class="source-toggle" role="group" aria-label="Fonte do video">
+              <button class="active" type="button" data-source-option="url">
+                <i class="fa-solid fa-link"></i>
+                URL do YouTube
+              </button>
+              <button type="button" data-source-option="upload">
+                <i class="fa-solid fa-upload"></i>
+                Enviar do PC
+              </button>
+            </div>
+          </div>
+
+          <label class="form-field" data-url-field>
+            <span>URL do Vídeo</span>
+            <input type="url" placeholder="https://www.youtube.com/watch?v=..." data-video-url />
+          </label>
+
+          <label class="file-drop" data-upload-field hidden>
+            <input type="file" accept="video/*" data-video-file hidden />
+            <i class="fa-solid fa-cloud-arrow-up"></i>
+            <span data-file-label>Escolha um arquivo de video</span>
+          </label>
+
+          <div class="caption-fields" aria-label="Legendas da aula" hidden>
+            <div class="caption-fields-head">
+              <h4>Legendas</h4>
+              <p>Cadastre as falas da aula em cada idioma.</p>
+            </div>
+            <label class="form-field">
+              <span>Português</span>
+              <textarea rows="3" placeholder="Cole a legenda em português..." data-caption-pt></textarea>
+            </label>
+            <div class="lesson-form-grid">
+              <label class="form-field">
+                <span>Inglês</span>
+                <textarea rows="3" placeholder="Paste the English captions..." data-caption-en></textarea>
+              </label>
+              <label class="form-field">
+                <span>Espanhol</span>
+                <textarea rows="3" placeholder="Pega los subtítulos en español..." data-caption-es></textarea>
+              </label>
+            </div>
+          </div>
+
+          <p class="publisher-feedback" data-publisher-feedback role="status" aria-live="polite"></p>
+
+          <button class="publish-button" type="submit">
+            <i class="fa-solid fa-upload"></i>
+            Publicar Vídeo Aula
+          </button>
+        </form>
+      </section>
+      <section class="caption-editor" data-caption-editor hidden>
+        <form class="caption-editor-form" data-caption-editor-form>
+          <div class="publisher-head">
+            <div>
+              <h3>Editar Legendas</h3>
+              <p data-caption-editor-title>Aula selecionada</p>
+            </div>
+            <button class="publisher-close" type="button" data-close-caption-editor aria-label="Fechar">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <label class="form-field">
+            <span>Português</span>
+            <textarea rows="4" placeholder="Cole a legenda em português..." data-caption-editor-pt></textarea>
+          </label>
+          <div class="lesson-form-grid">
+            <label class="form-field">
+              <span>Inglês</span>
+              <textarea rows="4" placeholder="Paste the English captions..." data-caption-editor-en></textarea>
+            </label>
+            <label class="form-field">
+              <span>Espanhol</span>
+              <textarea rows="4" placeholder="Pega los subtítulos en español..." data-caption-editor-es></textarea>
+            </label>
+          </div>
+
+          <p class="publisher-feedback" data-caption-editor-feedback role="status" aria-live="polite"></p>
+
+          <button class="publish-button" type="submit">
+            <i class="fa-solid fa-closed-captioning"></i>
+            Salvar Legendas
+          </button>
+        </form>
+      </section>
+      <section class="lesson-list" aria-label="Lista de vídeo aulas"></section>
+    </main>
+    <script src="../js/session.js"></script>
+    <script src="../js/account.js?v=teacher-menu-clean"></script>
+    <script src="../js/api.js?v=api-captions-4"></script>
+    <script src="../js/professor.js?v=teacher-auto-captions-1"></script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>

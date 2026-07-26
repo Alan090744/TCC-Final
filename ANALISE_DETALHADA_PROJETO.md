@@ -1,0 +1,878 @@
+# Analise detalhada do projeto CPS Academy
+
+Este documento analisa o que o projeto representa e descreve, arquivo por arquivo, o papel de cada parte do site em `C:\Users\alanb\Downloads\WEB`.
+
+Foram considerados como projeto principal os arquivos de codigo, configuracao, paginas, estilos, scripts, assets e vendor local. Pastas geradas ou operacionais tambem sao comentadas no final, mas nao sao tratadas como codigo-fonte a ser mantido manualmente.
+
+## O que este projeto representa
+
+O projeto representa uma plataforma educacional chamada **CPS Academy**, voltada para cursos de programacao e acompanhamento de aprendizagem. Ele mistura uma experiencia visual de produto digital com funcionalidades reais de LMS: login de aluno/professor, catalogo de cursos, trilhas, aulas, progresso, publicacao de videoaulas, suporte ao aluno e avaliacao.
+
+Em termos de produto, ele aponta para tres publicos:
+
+- **Aluno:** entra, escolhe cursos, acompanha progresso, assiste aulas e envia duvidas.
+- **Professor:** publica aulas, responde chamados e avalia estudantes.
+- **Instituicao/administracao:** consegue provisionar dados, controlar usuarios e manter cursos via backend Django/Admin.
+
+Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo visual e sistema funcional. O frontend ainda tem muitos dados estaticos e telas desenhadas manualmente, mas o backend ja existe de verdade, com modelos, API REST, autenticacao, permissoes e testes. Isso deixa o projeto em um estagio intermediario: mais robusto que uma landing page, mas ainda precisando alinhar todo o frontend aos dados reais da API.
+
+## Arquitetura geral
+
+- **Frontend estatico:** `index.html`, `html/`, `css/`, `js/`, `assets/`, `videos/`, `vendor/`.
+- **Backend:** Django REST em `backend/`, com apps `accounts`, `learning` e `teaching`.
+- **Execucao local:** frontend por `http-server` na porta `5520`; backend Django na porta `8020`.
+- **Persistencia local:** SQLite em `backend/db.sqlite3`, ignorado pelo Git.
+- **Autenticacao:** token do Django REST Framework, salvo no navegador em `localStorage`.
+- **Acessibilidade:** VLibras, tutorial interativo, textos ARIA, reducao de movimento e cuidados de performance.
+
+## Raiz do projeto
+
+### `.gitignore`
+
+Define o que nao deve ser versionado: `node_modules/`, `tools/`, `.codex-checks/`, `.codex-run/`, `dados-importantes/`, `.agents/`, `.runtime-logs/`, `backend/media/`, `backend/.venv/`, `backend/db.sqlite3`, `.env`, logs e caches Python. Esta correto para proteger dependencias, banco local, uploads e segredos.
+
+### `index.html`
+
+Arquivo de entrada minimo. Redireciona imediatamente para `html/site.html` usando `meta refresh` e `window.location.replace`. Serve como ponte para quem abre a raiz do projeto. Nao contem UI propria.
+
+### `package.json`
+
+Declara o projeto Node apenas para servir o frontend e checar sintaxe JS. Scripts principais:
+
+- `frontend`: roda `http-server . -p 5520 -c-1`.
+- `check:js`: roda `node --check` em todos os scripts JS do projeto.
+
+Nao ha build/bundler; e um frontend estatico puro.
+
+### `package-lock.json`
+
+Trava as dependencias NPM, basicamente `http-server` e suas dependencias transitivas. Deve ser mantido se o projeto continuar usando NPM para executar o servidor local.
+
+### `rodar-projeto.bat`
+
+Atalho Windows para abrir duas janelas: backend Django em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local. Depende de `backend/.venv` ja existir.
+
+### `abrir-vscode.bat`
+
+Atalho para abrir a pasta no VS Code. Tenta usar `code` no PATH e, se nao encontrar, tenta `Code.exe` em `%LOCALAPPDATA%`. E puramente operacional.
+
+### `usar-node-local.bat`
+
+Adiciona `tools\node` ao PATH e mostra versoes de Node/NPM. Atualmente nao ha pasta `tools/` no inventario principal, entao este arquivo parece preparado para um Node portatil/local, mas depende dessa pasta existir.
+
+### `teclado login.jpg`
+
+Imagem grande de teclado na raiz, com cerca de 1,3 MB. Nao encontrei referencia direta a ela no HTML/CSS/JS atual. Parece asset antigo ou versao de trabalho. Pode ser movida para `assets/arquivo-morto/` ou removida se nao for necessaria.
+
+## Configuracao do VS Code
+
+### `.vscode/settings.json`
+
+Define UTF-8 e configura o Live Server na raiz e porta `5520`. A injecao manual de `tools\node` no PATH foi removida para evitar duplicidade `Path`/`PATH` no terminal integrado do Windows.
+
+### `.vscode/tasks.json`
+
+Cria duas tarefas:
+
+- `Rodar frontend`: executa `npm.cmd run frontend`.
+- `Rodar backend`: executa `backend\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020`.
+
+Ajuda a padronizar execucao local no VS Code.
+
+## HTML
+
+### `html/site.html`
+
+Pagina inicial/landing da CPS Academy. Mostra hero com video de fundo, botoes de login/professor, estatisticas, preview de cursos e secao "O que voce vai aprender". Carrega `session.js`, `account.js`, `site.js`, `performance.js` e `vlibras-accessibility.js`. E a vitrine do produto. Usa conteudo estatico de cursos, mas `site.js` transforma links para incluir slugs.
+
+Pontos importantes:
+
+- Le tema escuro do `localStorage` antes de renderizar.
+- Usa videos decorativos por `data-src`, carregados depois por `performance.js`.
+- Nao exige login para navegar para cursos.
+
+### `html/login.html`
+
+Tela de login com escolha entre aluno e professor. Tem dois formularios alternados por radio CSS. Carrega `session.js`, `login.js`, `performance.js` e VLibras.
+
+Pontos importantes:
+
+- O login real e feito via API em `js/login.js`.
+- Os formularios ainda possuem `action="site.html"`, mas o JS intercepta `submit`; isso funciona, mas pode ser confuso como fallback.
+- Diferencia perfil esperado: aluno precisa `role=student`, professor precisa `role=teacher`.
+
+### `html/pagina2.html`
+
+Pagina de catalogo/trilhas. Mostra trilha recomendada, abas por area e cards de cursos com progresso.
+
+Ponto critico:
+
+- Carrega `session.js`, `account.js` e `pagina2.js`, mas nao carrega `api.js`. Como `pagina2.js` tenta usar `window.CPSApi`, o progresso real do backend nao e lido nessa tela. A correcao recomendada e incluir `../js/api.js` antes de `pagina2.js`.
+
+### `html/pagina3.html`
+
+Pagina de aula/curso. E uma das telas mais funcionais do frontend. Verifica se ha sessao de aluno; se nao houver, redireciona para `login.html?perfil=aluno&next=...`. Mostra hero do curso, player, lista de aulas e formulario de duvidas.
+
+Pontos importantes:
+
+- Carrega `api.js` e `pagina3.js`.
+- Busca curso por slug `?curso=...`.
+- Matricula automaticamente o aluno ao abrir o curso, se a API estiver disponivel.
+- Permite marcar aula como concluida.
+- Permite abrir chamados de suporte.
+
+### `html/professor.html`
+
+Tela principal do professor para publicar e listar videoaulas. Tem abas para videoaulas, avaliacao e suporte. Carrega `api.js` e `professor.js`.
+
+Pontos importantes:
+
+- Formulario permite URL do YouTube ou upload de arquivo de video.
+- JS lista aulas reais do backend quando a API esta disponivel.
+- Possui cards estaticos iniciais, mas eles sao substituidos pelo carregamento da API.
+
+### `html/professor-avaliar.html`
+
+Tela de avaliacao de alunos. Mostra alunos estaticos com progresso e nota. Possui dialog para registrar nota, feedback e status.
+
+Ponto importante:
+
+- O dialog funciona no frontend, mas ainda nao esta plenamente integrado ao endpoint real de `assessments`. A API existe no backend, mas `professor.js` salva a avaliacao apenas no DOM/card.
+
+### `html/professor-suporte.html`
+
+Tela de suporte ao aluno. Mostra chamados, respostas e botao de videochamada complementar.
+
+Pontos importantes:
+
+- Com API disponivel, `professor.js` substitui/lista tickets reais.
+- O modo videochamada e apenas estado visual local; nao cria sala real.
+- Formularios estaticos servem como fallback visual.
+
+### `html/mobile-test.html`
+
+Pagina utilitaria de teste local. Se estiver em `localhost`, injeta uma sessao fake de aluno no `localStorage` e redireciona para `site.html`; se nao estiver em host local, redireciona para login.
+
+Ponto de atencao:
+
+- Deve permanecer restrita a desenvolvimento. Ela e segura o bastante por checar host local, mas nao deveria ser publicada como rota publica em producao.
+
+## JavaScript
+
+### `js/session.js`
+
+Define `window.CPSAccountStore`. Centraliza chaves de sessao e preferencias:
+
+- `cpsUserSession`
+- `cpsAccountPreferences`
+
+Salva tema, nome, sobrenome e avatar por e-mail. E simples e util, mas tudo fica em `localStorage`.
+
+### `js/api.js`
+
+Cliente HTTP da API. Define `CPSApi` com base URL:
+
+- Local: `http://127.0.0.1:8020/api/v1`.
+- Producao: `${window.location.origin}/api/v1`.
+
+Funcoes principais:
+
+- Cursos: `getCourses`, `getCourseBySlug`, `findCourseByTitle`.
+- Matricula/progresso: `enrollCourse`, `listEnrollments`, `updateLessonProgress`.
+- Professor: `publishLesson`, `listTeacherLessons`, `deleteLesson`.
+- Suporte: `createSupportTicket`, `listSupportTickets`, `replySupportTicket`.
+
+Ponto de atencao:
+
+- Exige token de `localStorage`. Se o token expira, remove `apiToken` e `apiUser`.
+
+### `js/login.js`
+
+Controla login de aluno/professor. Valida credenciais via `/auth/login/`, confere o papel retornado pela API e salva sessao.
+
+Ponto critico:
+
+- O `catch` transforma qualquer falha em mensagem de servidor indisponivel, inclusive senha errada. Melhor preservar a mensagem "E-mail ou senha invalidos" quando o backend responde 400.
+
+### `js/account.js`
+
+Cria o widget de conta em paginas autenticadas. Cuida de:
+
+- Avatar com iniciais/foto.
+- Menu de conta.
+- Tema claro/escuro.
+- Edicao de nome/sobrenome.
+- Crop local de imagem do perfil em canvas.
+- Logout com chamada para `/auth/logout/`.
+
+Pontos fortes:
+
+- Widget e completo e reutilizavel.
+- Salva preferencias por e-mail.
+
+Pontos de atencao:
+
+- Usa bastante `innerHTML`, ainda que com conteudo controlado na maior parte.
+- Nao persiste edicoes de perfil no endpoint `/auth/me/`; salva apenas localmente.
+
+### `js/site.js`
+
+Controla filtros da pagina inicial. Filtra cards por texto e altera links `pagina3.html` para `pagina3.html?curso=slug`.
+
+Ponto forte:
+
+- Simples e efetivo para uma landing estatica.
+
+Ponto de atencao:
+
+- Os cursos da landing ainda sao dados estaticos, nao API.
+
+### `js/pagina2.js`
+
+Controla trilhas e progresso do catalogo. Ordena cursos por menor progresso, atualiza badges e muda timeline conforme aba.
+
+Ponto critico:
+
+- Depende de `window.CPSApi`, mas `pagina2.html` nao carrega `api.js`; por isso cai no fallback e zera progresso.
+
+### `js/pagina3.js`
+
+Controla a pagina de aula. Possui fallback local de cursos e tenta carregar curso real pela API. Funcoes principais:
+
+- Atualizar hero do curso.
+- Achatar modulos em lista de aulas.
+- Renderizar player YouTube ou video HTML5.
+- Marcar aula como concluida.
+- Criar duvidas/suporte.
+- Listar chamados do aluno.
+
+Pontos fortes:
+
+- E o script mais completo do aluno.
+- Tem escape de HTML em conteudos dinamicos sensiveis.
+- Player HTML customizado tem controles, velocidade, progresso e fullscreen.
+
+Pontos de atencao:
+
+- Faz matricula automatica ao abrir curso.
+- Se a API falhar, mostra "Aulas indisponiveis" em vez de usar as aulas estaticas antigas.
+
+### `js/professor.js`
+
+Controla as tres paginas do professor. Funcoes principais:
+
+- Publicar aula.
+- Alternar URL/upload.
+- Buscar cursos/topicos.
+- Listar aulas do professor.
+- Excluir aulas.
+- Responder suporte.
+- Simular videochamada.
+- Abrir dialog de avaliacao.
+
+Pontos fortes:
+
+- Integra publicacao e suporte com API real.
+- Tem fallback DOM quando API nao esta disponivel.
+
+Pontos de atencao:
+
+- Avaliacao ainda e local, nao chama `/teaching/assessments/`.
+- Videochamada e simulacao visual.
+- Publicacao por upload depende da robustez do backend/transcode.
+
+### `js/performance.js`
+
+Gerencia performance visual:
+
+- Detecta `prefers-reduced-motion`.
+- Detecta economia de dados.
+- Detecta viewport mobile.
+- Evita carregar videos decorativos em condicoes ruins.
+- Usa `IntersectionObserver` e `requestIdleCallback`.
+
+E um bom arquivo de suporte; reduz custo visual em mobile e dispositivos mais fracos.
+
+### `js/vlibras-accessibility.js`
+
+Arquivo grande de acessibilidade e onboarding. Faz duas coisas:
+
+- Injeta/carrega VLibras.
+- Cria tutorial interativo por pagina.
+
+Pontos fortes:
+
+- Cobre site, login, catalogo, aula e professor.
+- Usa destaque visual, dialog, live region, teclado e traducao para VLibras.
+
+Pontos de atencao:
+
+- Muito conteudo textual hardcoded dentro do JS.
+- Depende de script externo `https://vlibras.gov.br/app/vlibras-plugin.js`.
+
+## CSS
+
+### `css/login.css`
+
+Estilo exclusivo da tela de login. Usa imagem de fundo, layout com hero copy e painel de login lateral. E responsivo e tem bom acabamento visual.
+
+Ponto de atencao:
+
+- Paleta vinho/rose e diferente do restante atual azul/violeta; pode ser intencional, mas visualmente parece uma fase anterior da identidade.
+
+### `css/site.css`
+
+Estilo da landing. E um dos arquivos maiores. Contem:
+
+- Hero com video de fundo.
+- Cards de curso.
+- Accordion.
+- Footer.
+- Tema escuro.
+- Tema claro final.
+- Ajustes de escala e contraste.
+
+Ponto de atencao:
+
+- Tem varias camadas historicas: `:root` inicial, escala maior, video, tema escuro, contraste aprimorado e tema claro final. Funciona por ordem de cascata, mas dificulta manutencao.
+
+### `css/pagina2.css`
+
+Estilo do catalogo/trilhas. Define timeline, cards, progresso circular, abas e responsividade.
+
+Pontos fortes:
+
+- UI clara para trilhas.
+- Progresso circular bem resolvido.
+
+Ponto de atencao:
+
+- Tambem tem varias camadas finais de tema/contraste e redefinicoes de `:root`.
+
+### `css/pagina3.css`
+
+Estilo da pagina de aula. Contem hero, player, sidebar, suporte do aluno, player customizado e temas.
+
+Pontos fortes:
+
+- Layout de aula bem mais completo.
+- Player customizado visualmente estavel.
+- Suporte do aluno esta integrado ao layout.
+
+Pontos de atencao:
+
+- Ha blocos duplicados para "Player customizado da aula" em regioes diferentes.
+- O arquivo tem muitas camadas finais, o que aumenta risco de conflito.
+
+### `css/professor.css`
+
+Estilo das telas do professor. Cobre:
+
+- Abas.
+- Lista de aulas.
+- Formulario de publicacao.
+- Lista de alunos.
+- Dialog de avaliacao.
+- Suporte.
+- Videochamada visual.
+- Tema claro/escuro.
+
+Ponto forte:
+
+- Visual do professor e mais consistente com identidade azul/violeta atual.
+
+Ponto de atencao:
+
+- Parte de avaliacao visual esta desconectada da API real.
+
+### `css/account.css`
+
+Estilo do widget de conta. Cobre avatar, painel, tema, perfil, editor/crop de foto e tema escuro.
+
+Pontos fortes:
+
+- Widget bem completo para um site estatico.
+- Crop de foto e um recurso avancado para o escopo.
+
+Ponto de atencao:
+
+- Variaveis sao redefinidas no final para paleta azul/violeta; isso indica mudanca de identidade acumulada.
+
+### `css/accessibility.css`
+
+Estilo do tutorial interativo e integracao VLibras. Define overlay, destaque, painel, botao flutuante, dark mode e mobile.
+
+Ponto forte:
+
+- Boa separacao: a acessibilidade visual nao fica espalhada nos CSS das paginas.
+
+### `css/performance.css`
+
+CSS auxiliar para reduzir custo visual:
+
+- Desativa animacoes em low power/reduced motion.
+- Oculta videos em mobile/economia de dados.
+- Usa `content-visibility` em secoes.
+
+Ponto forte:
+
+- Boa camada transversal de performance.
+
+### `css/transitions.css`
+
+Define View Transitions entre paginas, com fallback minimo para reduced motion.
+
+Ponto de atencao:
+
+- View Transitions ainda nao tem suporte perfeito em todos os navegadores; como melhoria progressiva, esta ok.
+
+## Assets e videos
+
+### `assets/login-keyboard-unsplash.jpg`
+
+Imagem real usada no fundo do login. Arquivo grande, cerca de 2,5 MB. Funciona visualmente, mas poderia ser otimizado para web.
+
+### `assets/teclado-gamer-cps-academy.png`
+
+Imagem de teclado nao referenciada no site atual. Provavel asset de design/experimento.
+
+### `assets/teclado-gamer-cps-academy.svg`
+
+SVG grande, cerca de 1,6 MB, nao referenciado. Para SVG, e pesado. Deve ser mantido apenas se for fonte visual editavel necessaria.
+
+### `assets/teclado-gamer-cps-academy-fundo-v2.png`
+
+Imagem nao usada atualmente. Parece variacao com fundo.
+
+### `assets/teclado-gamer-cps-academy-site-colors-v3.png`
+
+Imagem nao usada atualmente. Parece tentativa de adequar a paleta do site.
+
+### `assets/teclado-gamer-cps-academy-wine-rose-v4.png`
+
+Imagem nao usada atualmente. Parece versao da identidade vinho/rose.
+
+### `assets/teclado-gamer-original-extraido.png`
+
+Imagem nao usada atualmente. Provavel extracao original do teclado.
+
+### `assets/teclado-gamer-roxo-azul-claro-v6.png`
+
+Imagem nao usada atualmente. Provavel variacao azul/roxo.
+
+### `assets/teclado-gamer-roxo-azul-v5.png`
+
+Imagem nao usada atualmente. Provavel variacao azul/roxo mais escura.
+
+### `videos/hero-tech-poster.png`
+
+Poster do video da hero na landing. Usado em `site.html` e CSS. Tamanho razoavel para hero ampla.
+
+### `videos/hero-tech-web.mp4`
+
+Video decorativo da hero. Carregado preguiçosamente por `performance.js`. Tamanho por volta de 1 MB, bom para video de fundo.
+
+### `videos/lua-1-poster.jpg`
+
+Poster usado na secao de aprendizado em tema escuro. Arquivo leve.
+
+### `videos/lua-1-web.mp4`
+
+Video decorativo da secao "O que voce vai aprender" em tema escuro. Carregado por `data-src`.
+
+## Vendor local
+
+### `vendor/fontawesome/css/all.min.css`
+
+CSS minificado do Font Awesome. Fornece icones usados em todo o frontend. Como e vendor, nao deve ser editado manualmente.
+
+### `vendor/fontawesome/webfonts/fa-brands-400.woff2`
+
+Fonte de marcas do Font Awesome. Necessaria se icones de marcas forem usados.
+
+### `vendor/fontawesome/webfonts/fa-regular-400.woff2`
+
+Fonte regular do Font Awesome. Usada por icones `fa-regular`.
+
+### `vendor/fontawesome/webfonts/fa-solid-900.woff2`
+
+Fonte solid do Font Awesome. Usada intensamente no projeto.
+
+## Backend: arquivos principais
+
+### `backend/.gitignore`
+
+Ignora `.env`, `.venv/`, `db.sqlite3`, caches Python e relatorios de cobertura. Correto para backend Django local.
+
+### `backend/.env.example`
+
+Modelo de variaveis de ambiente. Documenta debug, secret key, hosts, CORS, SQLite, senhas de seed, producao, PostgreSQL, throttle e limites de upload.
+
+Ponto forte:
+
+- Tem orientacao clara para producao.
+
+### `backend/README.md`
+
+Documenta a API CPS Academy: estrutura, execucao local, autenticacao, endpoints e seguranca. E util, mas alguns acentos podem aparecer estranhos em terminais mal configurados; o arquivo em si esta em UTF-8.
+
+### `backend/requirements.txt`
+
+Dependencias Python: Django 6, DRF, CORS headers, drf-spectacular e imageio-ffmpeg. E enxuto e coerente.
+
+### `backend/manage.py`
+
+Entrypoint padrao do Django. Define `DJANGO_SETTINGS_MODULE=config.settings`.
+
+### `backend/config/settings.py`
+
+Configuracao central do Django. Define apps, middleware, banco, auth user customizado, DRF token auth, throttling, CORS, media, static, upload de video e hardening basico para producao.
+
+Pontos fortes:
+
+- Usa variaveis de ambiente.
+- Tem `DEBUG=false` com cookies seguros, HSTS e SSL redirect.
+- CORS local esta alinhado com frontend.
+
+Ponto de atencao:
+
+- `SECRET_KEY` tem fallback inseguro para desenvolvimento; correto localmente, mas producao exige `.env`.
+
+### `backend/config/urls.py`
+
+Rotas globais:
+
+- Admin.
+- Auth.
+- Learning.
+- Teaching.
+- OpenAPI schema.
+- Swagger docs.
+- Media em DEBUG.
+
+### `backend/config/asgi.py`
+
+Entrypoint ASGI padrao.
+
+### `backend/config/wsgi.py`
+
+Entrypoint WSGI padrao.
+
+### `backend/config/__init__.py`
+
+Marca `config` como pacote Python. Sem logica.
+
+## Backend: app `accounts`
+
+### `backend/apps/accounts/models.py`
+
+Define usuario customizado com email como login e papel `student`/`teacher`. Remove `username`, usa `UserManager`, define `full_name`, `is_teacher` e `is_student`.
+
+Ponto forte:
+
+- Modelo simples e alinhado ao dominio.
+
+### `backend/apps/accounts/serializers.py`
+
+Serializers de usuario, usuario publico, registro, login e resposta auth. Valida senha com validadores Django. O cadastro publico deixa `role` read-only, impedindo auto-criacao de professor.
+
+### `backend/apps/accounts/views.py`
+
+Endpoints:
+
+- Register.
+- Login.
+- Logout.
+- Me.
+
+Ponto forte:
+
+- `auth_payload` apaga tokens antigos e cria token novo, reduzindo sessoes antigas.
+
+### `backend/apps/accounts/urls.py`
+
+Mapeia `register/`, `login/`, `logout/`, `me/`.
+
+### `backend/apps/accounts/admin.py`
+
+Configura admin do usuario customizado. Lista email, nome, papel e staff. Permite criar usuarios com email e papel.
+
+### `backend/apps/accounts/apps.py`
+
+Config do app `apps.accounts`, nome "Contas".
+
+### `backend/apps/accounts/tests.py`
+
+Testa registro seguro, login invalido, rotacao de token e logout. Boa cobertura para o fluxo principal de autenticacao.
+
+### `backend/apps/accounts/__init__.py`
+
+Marcador de pacote. Sem logica.
+
+### `backend/apps/accounts/migrations/0001_initial.py`
+
+Migration inicial do usuario customizado.
+
+### `backend/apps/accounts/migrations/__init__.py`
+
+Marcador de pacote de migrations.
+
+## Backend: app `learning`
+
+### `backend/apps/learning/models.py`
+
+Modela a parte central do LMS:
+
+- `Category`
+- `Course`
+- `CourseModule`
+- `Lesson`
+- `CourseEnrollment`
+- `LessonProgress`
+
+Pontos fortes:
+
+- Constraints para posicao unica de modulo/aula.
+- Separacao clara entre curso, modulo e aula.
+- Progresso associado a matricula.
+
+### `backend/apps/learning/serializers.py`
+
+Serializa categorias, aulas, cursos, modulos, progresso e matriculas. Tambem valida upload de video e cria aulas.
+
+Pontos fortes:
+
+- `PublicUserSerializer` evita expor email do instrutor em dados publicos.
+- Valida extensao, content-type e tamanho de video.
+- Calcula progresso por aulas publicadas com video.
+
+Ponto de atencao:
+
+- Transcode acontece no `create`; se falhar, precisa tratamento transacional/limpeza.
+
+### `backend/apps/learning/views.py`
+
+ViewSets de categoria, curso, matricula e aula. Define permissoes por acao.
+
+Pontos fortes:
+
+- Catalogo publico apenas mostra cursos publicados.
+- Professor so gerencia seus cursos/aulas.
+- Aluno precisa se matricular para registrar progresso.
+
+### `backend/apps/learning/permissions.py`
+
+Permissoes `IsStudent` e `IsTeacher`. Simples, claras e reutilizadas tambem em `teaching`.
+
+### `backend/apps/learning/video_processing.py`
+
+Helper para detectar necessidade de transcode e converter video para MP4 H.264/AAC com `imageio-ffmpeg`.
+
+Pontos fortes:
+
+- Gera arquivo mais compativel com navegador.
+- Usa `+faststart`.
+
+Pontos de atencao:
+
+- Chamada e sincrona; uploads grandes podem travar requisicao.
+- Erros viram `RuntimeError`.
+
+### `backend/apps/learning/urls.py`
+
+Registra rotas via `DefaultRouter`: categorias, cursos, matriculas e aulas.
+
+### `backend/apps/learning/admin.py`
+
+Admin para categorias, cursos, aulas, matriculas e progresso. Inclui inline de modulos em cursos.
+
+### `backend/apps/learning/apps.py`
+
+Config do app `apps.learning`, nome "Aprendizagem".
+
+### `backend/apps/learning/tests.py`
+
+Testes de matricula, progresso, ordenacao por progresso, permissao de curso, publicacao de aula, privacidade de email, upload invalido, listagem de aulas do professor e exclusao.
+
+Ponto forte:
+
+- E a melhor cobertura de testes do projeto.
+
+### `backend/apps/learning/management/commands/seed_demo_data.py`
+
+Popula dados de desenvolvimento: professor, aluno, categorias, 9 cursos, modulos e matriculas. Exige senhas por variavel de ambiente e so roda com `DEBUG=true`.
+
+Ponto de atencao:
+
+- As aulas base sao criadas com `published=False`; uma instalacao nova pode parecer sem aulas publicadas.
+
+### `backend/apps/learning/management/commands/transcode_lesson_videos.py`
+
+Comando para transcodificar videos ja enviados. Aceita `--force`.
+
+### `backend/apps/learning/__init__.py`
+
+Marcador de pacote.
+
+### `backend/apps/learning/management/__init__.py`
+
+Marcador de pacote para comandos Django.
+
+### `backend/apps/learning/management/commands/__init__.py`
+
+Marcador de pacote para comandos.
+
+### `backend/apps/learning/migrations/0001_initial.py`
+
+Migration inicial de categorias, cursos, modulos, aulas, matriculas e progresso.
+
+### `backend/apps/learning/migrations/0002_lesson_video_file.py`
+
+Adiciona campo `video_file` em `Lesson`.
+
+### `backend/apps/learning/migrations/0003_lesson_created_by.py`
+
+Adiciona `created_by` na aula, permitindo saber qual professor publicou.
+
+### `backend/apps/learning/migrations/__init__.py`
+
+Marcador de pacote de migrations.
+
+## Backend: app `teaching`
+
+### `backend/apps/teaching/models.py`
+
+Modela fluxo pedagogico:
+
+- `Assessment`: nota e feedback por aluno/curso/professor.
+- `SupportTicket`: chamado do aluno.
+- `SupportMessage`: mensagens no chamado.
+
+Pontos fortes:
+
+- Assessment tem score limitado de 0 a 10.
+- Ticket tem status claro.
+
+### `backend/apps/teaching/serializers.py`
+
+Serializers de avaliacao, ticket e mensagem. Usa `UserSerializer` completo para aluno/professor em algumas respostas.
+
+Ponto de atencao:
+
+- Em tickets/assessments autenticados, expor email pode ser aceitavel internamente, mas vale revisar se aluno deve ver dados completos de professor/aluno.
+
+### `backend/apps/teaching/views.py`
+
+ViewSets de avaliacao e suporte. Regras:
+
+- Professor cria/edita avaliacoes.
+- Aluno ve suas avaliacoes.
+- Professor ve tickets do seu curso, tickets atribuidos ou tickets sem curso.
+- Aluno cria tickets e ve os seus.
+- Professor responde e assume ticket.
+
+Ponto forte:
+
+- Regras de acesso sao bem pensadas para multi-perfil.
+
+### `backend/apps/teaching/urls.py`
+
+Registra rotas de `assessments` e `support-tickets`.
+
+### `backend/apps/teaching/admin.py`
+
+Admin para avaliacoes e tickets, com mensagens inline.
+
+### `backend/apps/teaching/apps.py`
+
+Config do app `apps.teaching`, nome "Gestao pedagogica".
+
+### `backend/apps/teaching/tests.py`
+
+Testa professor assumindo/respondendo ticket e isolamento de ticket de outro curso. Boa cobertura do risco principal.
+
+### `backend/apps/teaching/__init__.py`
+
+Marcador de pacote.
+
+### `backend/apps/teaching/migrations/0001_initial.py`
+
+Migration inicial de assessments, support tickets e messages.
+
+### `backend/apps/teaching/migrations/__init__.py`
+
+Marcador de pacote de migrations.
+
+## Backend: pacote `apps`
+
+### `backend/apps/__init__.py`
+
+Marcador do pacote raiz `apps`. Sem logica.
+
+## Banco e midia local
+
+### `backend/db.sqlite3`
+
+Banco local de desenvolvimento, ignorado pelo Git. No estado analisado havia:
+
+- 2 usuarios.
+- 3 categorias.
+- 9 cursos publicados.
+- 40 modulos.
+- 16 aulas.
+- 1 aula publicada com video.
+- 9 matriculas.
+- 1 chamado de suporte.
+
+Nao deve ser publicado.
+
+### `backend/media/`
+
+Uploads locais. No estado analisado havia um video em `backend/media/lessons/videos/`. Deve ser tratado como dado runtime, nao codigo-fonte.
+
+## Pastas geradas ou operacionais
+
+### `node_modules/`
+
+Dependencias NPM instaladas. Nao deve ser analisada como codigo do projeto nem versionada.
+
+### `backend/.venv/`
+
+Ambiente virtual Python. Nao deve ser versionado. Necessario para rodar localmente se os scripts apontam para ele.
+
+### `.npm-cache/`
+
+Cache local do NPM. Nao e codigo do projeto.
+
+### `.codex-checks/`
+
+Artefatos de verificacoes/execucoes anteriores, incluindo perfis e screenshots de navegador. Nao e codigo do projeto.
+
+### `.codex-run/`
+
+Logs operacionais vazios ou temporarios. Nao e codigo do projeto.
+
+### `.agents/`
+
+Pasta operacional/local. Esta no `.gitignore`; nao e parte funcional do site.
+
+### `.git/`
+
+Existe como pasta, mas `git status` indicou que a raiz nao e um repositorio Git valido. Parece pasta incompleta/vazia. Se quiser controle de versao, vale reinicializar corretamente ou corrigir essa estrutura.
+
+## Principais lacunas por prioridade
+
+1. Corrigir `pagina2.html` para carregar `api.js` antes de `pagina2.js`.
+2. Ajustar `login.js` para diferenciar credencial invalida de servidor indisponivel.
+3. Integrar `professor-avaliar.html`/`professor.js` ao endpoint real de `assessments`.
+4. Melhorar fluxo de upload/transcode com transacao, tratamento de erro e limpeza de arquivo.
+5. Consolidar CSS, removendo camadas duplicadas e redefinicoes acumuladas.
+6. Otimizar/remover assets de teclado nao usados.
+7. Considerar estrategia mais segura que `localStorage` para token em producao.
+8. Ajustar `seed_demo_data.py` para publicar ao menos algumas aulas demo com video/URL, se o objetivo for demonstracao completa.
+
+## Conclusao
+
+O CPS Academy e um projeto com identidade clara: uma plataforma educacional para cursos de tecnologia com separacao entre aluno e professor. A base backend esta consistente, testada e com bons limites de permissao. O frontend tem boa ambicao visual e recursos acima do basico, principalmente na pagina de aula, widget de conta, tutorial e acessibilidade.
+
+O principal desafio agora nao e "criar do zero", e sim alinhar as partes: conectar todas as telas aos endpoints existentes, reduzir duplicacao visual, limpar assets antigos e endurecer seguranca/erros para um uso mais proximo de producao.

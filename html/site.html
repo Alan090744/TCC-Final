@@ -1,0 +1,460 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="CPS Academy: cursos de programação, trilhas de estudo e acompanhamento de progresso para alunos e professores."
+    />
+    <title>CPS Academy</title>
+    <script>
+      (function () {
+        try {
+          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
+          if (session && session.isLoggedIn && session.theme === "dark") {
+            document.documentElement.classList.add("account-theme-dark");
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <style>
+      html.account-theme-dark,
+      html.account-theme-dark body {
+        background: #080d1b;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="../vendor/fontawesome/css/all.min.css"
+    />
+    <link rel="stylesheet" href="../css/site.css" />
+    <link rel="stylesheet" href="../css/account.css" />
+    <link rel="stylesheet" href="../css/transitions.css" />
+    <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+  </head>
+  <body>
+    <script>
+      if (document.documentElement.classList.contains("account-theme-dark")) {
+        document.body.classList.add("account-theme-dark");
+      }
+    </script>
+    <header class="hero">
+      <div class="hero-media" aria-hidden="true">
+        <video
+          class="hero-video"
+          muted
+          loop
+          playsinline
+          preload="none"
+          poster="../videos/hero-tech-poster.png"
+          data-src="../videos/hero-tech-web.mp4"
+        >
+        </video>
+      </div>
+      <nav class="topbar" aria-label="Navegação principal">
+        <div class="nav-actions">
+          <a href="login.html?perfil=professor" class="nav-link">
+            <i class="fa-solid fa-chalkboard-user"></i>
+            Professor
+          </a>
+          <a href="login.html?perfil=aluno" class="nav-link">
+            <i class="fa-regular fa-user"></i>
+            Login
+          </a>
+        </div>
+      </nav>
+      <div class="hero-content">
+        <p class="eyebrow">Plataforma #1 em cursos de programação</p>
+        <h1>
+          Domine a arte de
+          <span>programar</span>
+        </h1>
+        <p class="hero-text">
+          Aprenda Front-end, Back-end e UX/UI Design com projetos reais e
+          mentoria de especialistas da indústria.
+        </p>
+        <div class="hero-buttons">
+          <a class="btn primary" href="pagina2.html">Comece Agora</a>
+          <a class="btn secondary" href="pagina2.html">Ver Cursos</a>
+        </div>
+        <div class="stats" aria-label="Indicadores da plataforma">
+          <div>
+            <strong>+5.000</strong>
+            <span>alunos</span>
+          </div>
+          <div>
+            <strong>+50</strong>
+            <span>cursos</span>
+          </div>
+          <div>
+            <strong>4.9 ★</strong>
+            <span>avaliação</span>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="section courses-preview">
+        <div class="section-heading">
+          <h2>Explore nossos cursos</h2>
+          <div class="filters" aria-label="Filtros de cursos">
+            <button type="button">Todos</button>
+            <button type="button">Front-end</button>
+            <button type="button">Back-end</button>
+            <button type="button">UI/UX Design</button>
+          </div>
+        </div>
+        <div class="course-grid">
+          <div class="course-card">
+            <div class="tags">
+              <span>HTML</span>
+              <span>CSS</span>
+              <span class="level">Iniciante</span>
+            </div>
+            <h3>HTML &amp; CSS Completo</h3>
+            <p>
+              Domine a base do desenvolvimento web com HTML5 e CSS3 modernos.
+            </p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                40h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Iniciante
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                1200
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>JavaScript</span>
+              <span>ES6+</span>
+              <span class="level intermediate">Intermediário</span>
+            </div>
+            <h3>JavaScript do Zero ao Avançado</h3>
+            <p>
+              Aprenda JS moderno com ES6+, async/await e manipulação do DOM.
+            </p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                50h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Intermediário
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                980
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>React</span>
+              <span>TypeScript</span>
+              <span class="level advanced">Avançado</span>
+            </div>
+            <h3>React &amp; TypeScript</h3>
+            <p>Construa aplicações robustas com React, Hooks e TypeScript.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                60h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Avançado
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                760
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>Node.js</span>
+              <span>Express</span>
+              <span class="level intermediate">Intermediário</span>
+            </div>
+            <h3>Node.js &amp; Express</h3>
+            <p>Crie APIs REST profissionais com Node.js, Express e MongoDB.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                45h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Intermediário
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                840
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>Python</span>
+              <span>Django</span>
+              <span class="level intermediate">Intermediário</span>
+            </div>
+            <h3>Python &amp; Django</h3>
+            <p>Desenvolva aplicações web completas com Python e Django.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                48h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Intermediário
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                620
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>SQL</span>
+              <span>MongoDB</span>
+              <span class="level">Iniciante</span>
+            </div>
+            <h3>Banco de Dados SQL &amp; NoSQL</h3>
+            <p>Domine PostgreSQL, MySQL e MongoDB para qualquer projeto.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                38h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Iniciante
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                690
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>Figma</span>
+              <span>Prototyping</span>
+              <span class="level">Iniciante</span>
+            </div>
+            <h3>Figma para Developers</h3>
+            <p>Aprenda a criar protótipos e design systems profissionais.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                30h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Iniciante
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                510
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>UX Research</span>
+              <span>Design Thinking</span>
+              <span class="level advanced">Avançado</span>
+            </div>
+            <h3>UI/UX Design Avançado</h3>
+            <p>User Research, Design Thinking e princípios de usabilidade.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                42h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Avançado
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                450
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+          <div class="course-card">
+            <div class="tags">
+              <span>Tailwind</span>
+              <span>CSS</span>
+              <span class="level intermediate">Intermediário</span>
+            </div>
+            <h3>Tailwind CSS Masterclass</h3>
+            <p>Estilize interfaces modernas com utility-first CSS.</p>
+            <div class="meta">
+              <span>
+                <i class="fa-regular fa-clock"></i>
+                28h
+              </span>
+              <span>
+                <i class="fa-solid fa-signal"></i>
+                Intermediário
+              </span>
+              <span>
+                <i class="fa-regular fa-user"></i>
+                570
+              </span>
+            </div>
+            <a href="pagina3.html">Ver Curso</a>
+          </div>
+        </div>
+      </section>
+      <section class="section learning" id="sobre">
+        <div class="learning-media" aria-hidden="true">
+          <video
+            class="learning-video"
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster="../videos/lua-1-poster.jpg"
+            data-src="../videos/lua-1-web.mp4"
+          >
+          </video>
+        </div>
+        <div class="section-heading compact">
+          <h2>O que você vai aprender</h2>
+          <p>
+            Nossa grade curricular cobre do básico ao avançado, preparando você
+            para o mercado.
+          </p>
+        </div>
+        <div class="accordion">
+          <details open>
+            <summary>
+              <span>01</span>
+              <strong>HTML5 Semântico</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>Estrutura de páginas</li>
+              <li>Tags semânticas</li>
+              <li>Formulários e validação</li>
+              <li>Acessibilidade (a11y)</li>
+              <li>SEO básico</li>
+            </ul>
+          </details>
+          <details>
+            <summary>
+              <span>02</span>
+              <strong>CSS3 &amp; Responsividade</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>Flexbox e Grid Layout</li>
+              <li>Media queries</li>
+              <li>Animações e transições</li>
+            </ul>
+          </details>
+          <details>
+            <summary>
+              <span>03</span>
+              <strong>JavaScript Moderno</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>ES6+</li>
+              <li>DOM manipulation</li>
+              <li>Fetch API e Promises</li>
+            </ul>
+          </details>
+          <details>
+            <summary>
+              <span>04</span>
+              <strong>Frameworks Front-end</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>React com Hooks</li>
+              <li>TypeScript</li>
+              <li>Componentização</li>
+            </ul>
+          </details>
+          <details>
+            <summary>
+              <span>05</span>
+              <strong>Back-end &amp; APIs</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>Node.js e Express</li>
+              <li>REST e GraphQL</li>
+              <li>Deploy e CI/CD</li>
+            </ul>
+          </details>
+          <details>
+            <summary>
+              <span>06</span>
+              <strong>UI/UX Design</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
+            <ul>
+              <li>Design Thinking</li>
+              <li>Wireframes e protótipos</li>
+              <li>Design systems</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="footer">
+      <strong>CPS Academy</strong>
+      <nav aria-label="Links do rodapé">
+        <a href="#sobre">Sobre</a>
+        <a href="pagina2.html">Cursos</a>
+        <a href="pagina2.html">Trilhas</a>
+        <a href="mailto:contato@cpsacademy.local">Contato</a>
+      </nav>
+      <small>© 2026 CPS Academy. Todos os direitos reservados.</small>
+    </footer>
+    <script src="../js/session.js"></script>
+    <script src="../js/account.js"></script>
+    <script src="../js/site.js"></script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>
+
+

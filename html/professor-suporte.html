@@ -1,0 +1,173 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Área de suporte ao aluno para professores acompanharem dúvidas, respostas e videochamadas."
+    />
+    <title>Suporte ao Aluno</title>
+    <script>
+      (function () {
+        try {
+          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
+          if (session && session.isLoggedIn && session.theme === "dark") {
+            document.documentElement.classList.add("account-theme-dark");
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <style>
+      html.account-theme-dark,
+      html.account-theme-dark body {
+        background: #080d1b;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="../vendor/fontawesome/css/all.min.css"
+    />
+    <link rel="stylesheet" href="../css/professor.css?v=select-chevron-3" />
+    <link rel="stylesheet" href="../css/account.css" />
+    <link rel="stylesheet" href="../css/transitions.css" />
+    <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+  </head>
+  <body>
+    <script>
+      if (document.documentElement.classList.contains("account-theme-dark")) {
+        document.body.classList.add("account-theme-dark");
+      }
+    </script>
+    <header class="teacher-top wrap">
+      <a class="back-link" href="professor.html">
+        <i class="fa-solid fa-arrow-left"></i>
+        Voltar
+      </a>
+    </header>
+    <main class="wrap teacher-main">
+      <nav class="teacher-tabs" aria-label="Areas do painel">
+        <a href="professor.html">
+          <i class="fa-solid fa-video"></i>
+          Vídeo Aulas
+        </a>
+        <a href="professor-avaliar.html">
+          <i class="fa-solid fa-user-group"></i>
+          Avaliar Alunos
+        </a>
+        <a class="active" href="professor-suporte.html">
+          <i class="fa-regular fa-message"></i>
+          Suporte ao Aluno
+        </a>
+      </nav>
+      <div class="section-line">
+        <h1>Suporte ao Aluno</h1>
+        <button class="call-button" type="button" data-call-button>
+          <i class="fa-solid fa-video"></i>
+          Iniciar Videochamada
+        </button>
+      </div>
+      <section class="support-intro" aria-label="Videochamada complementar">
+        <span class="lesson-icon"><i class="fa-solid fa-video"></i></span>
+        <div>
+          <h3>Videochamada Complementar</h3>
+          <p>
+            Agende ou inicie uma videochamada ao vivo para tirar dúvidas dos
+            alunos em tempo real.
+          </p>
+        </div>
+      </section>
+      <section class="support-list" aria-label="Duvidas dos alunos">
+        <article class="support-card">
+          <span class="avatar">A</span>
+          <div class="support-copy">
+            <div class="support-head">
+              <div>
+                <h3>Dúvida sobre Flexbox</h3>
+                <p>Ana Silva · 2026-03-25</p>
+              </div>
+              <span class="status open">
+                <i class="fa-regular fa-circle"></i>
+                Aberto
+              </span>
+            </div>
+            <p class="question">
+              Professor, não entendi a diferença entre justify-content e
+              align-items.
+            </p>
+            <form class="answer-form">
+              <label class="sr-only" for="support-answer-a">Resposta para Ana Silva</label>
+              <input id="support-answer-a" type="text" placeholder="Escreva sua resposta..." />
+              <button type="submit">
+                <i class="fa-regular fa-paper-plane"></i>
+                Enviar
+              </button>
+            </form>
+          </div>
+        </article>
+        <article class="support-card answered">
+          <span class="avatar">B</span>
+          <div class="support-copy">
+            <div class="support-head">
+              <div>
+                <h3>Erro no exercício 3</h3>
+                <p>Bruno Costa · 2026-03-24</p>
+              </div>
+              <span class="status answered-badge">
+                <i class="fa-regular fa-circle-check"></i>
+                Respondido
+              </span>
+            </div>
+            <p class="question">
+              O código não funciona quando uso arrow functions.
+            </p>
+          </div>
+        </article>
+        <article class="support-card">
+          <span class="avatar">C</span>
+          <div class="support-copy">
+            <div class="support-head">
+              <div>
+                <h3>Prazo da atividade</h3>
+                <p>Carla Souza · 2026-03-23</p>
+              </div>
+              <span class="status open">
+                <i class="fa-regular fa-circle"></i>
+                Aberto
+              </span>
+            </div>
+            <p class="question">Posso entregar a atividade com atraso?</p>
+            <form class="answer-form">
+              <label class="sr-only" for="support-answer-c">Resposta para Carla Souza</label>
+              <input id="support-answer-c" type="text" placeholder="Escreva sua resposta..." />
+              <button type="submit">
+                <i class="fa-regular fa-paper-plane"></i>
+                Enviar
+              </button>
+            </form>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script src="../js/session.js"></script>
+    <script src="../js/account.js?v=teacher-menu-clean"></script>
+    <script src="../js/api.js?v=api-flow-3"></script>
+    <script src="../js/professor.js?v=teacher-functions-8"></script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>
+

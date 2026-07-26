@@ -1,0 +1,51 @@
+@view-transition {
+  navigation: auto;
+}
+
+html {
+  background: #ffffff;
+}
+
+html.account-theme-dark {
+  background: #080d1b;
+  color-scheme: dark;
+}
+
+html.account-theme-dark body {
+  background-color: #080d1b;
+}
+
+::view-transition-group(root) {
+  animation-duration: 650ms;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  animation-name: page-exit-left;
+}
+
+::view-transition-new(root) {
+  animation-name: page-enter-right;
+}
+
+@keyframes page-exit-left {
+  to {
+    transform: translateX(calc(-100% - 2px));
+  }
+}
+
+@keyframes page-enter-right {
+  from {
+    transform: translateX(calc(100% - 2px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root) {
+    animation-duration: 1ms;
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Rodar frontend",
+      "type": "shell",
+      "command": "npm.cmd",
+      "args": ["run", "frontend"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Rodar backend",
+      "type": "shell",
+      "command": "${workspaceFolder}\\backend\\.venv\\Scripts\\python.exe",
+      "args": ["manage.py", "runserver", "127.0.0.1:8020"],
+      "options": {
+        "cwd": "${workspaceFolder}\\backend"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

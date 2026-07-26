@@ -1,0 +1,956 @@
+:root {
+  --account-wine: #42111f;
+  --account-rose: #e31647;
+  --account-rose-dark: #8d2949;
+  --account-pink: #ffd8e3;
+  --account-paper: #fffafa;
+  --account-soft: #f7f2f4;
+  --account-line: #eadde2;
+  --account-text: #2d1720;
+  --account-muted: #835767;
+}
+
+.account-widget {
+  color: var(--account-text);
+  font-family: "Inter", Arial, sans-serif;
+  position: fixed;
+  right: max(18px, calc((100vw - 1320px) / 2 + 28px));
+  top: 16px;
+  z-index: 1000;
+}
+
+.account-widget.teacher-offset {
+  top: 28px;
+}
+
+body.account-authenticated .topbar .nav-actions {
+  display: none;
+}
+
+.hero {
+  position: relative;
+}
+
+.account-widget.hero-account {
+  position: absolute;
+  top: 21px;
+}
+
+.account-avatar-button {
+  align-items: center;
+  background: #64152a;
+  border: 1px solid rgba(227, 22, 71, 0.42);
+  border-radius: 50%;
+  color: var(--account-rose);
+  cursor: pointer;
+  display: grid;
+  font-size: 13px;
+  font-weight: 800;
+  height: 46px;
+  letter-spacing: 0;
+  overflow: hidden;
+  place-items: center;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+  width: 46px;
+}
+
+.account-avatar-button:hover,
+.account-widget.open .account-avatar-button {
+  background: #701a31;
+  box-shadow: 0 12px 28px rgba(44, 5, 17, 0.25);
+  transform: translateY(-1px);
+}
+
+.account-panel {
+  background: var(--account-paper);
+  border: 1px solid var(--account-line);
+  border-radius: 15px;
+  box-shadow: 0 22px 48px rgba(42, 6, 18, 0.2);
+  display: none;
+  overflow: hidden;
+  position: absolute;
+  right: 0;
+  top: 54px;
+  width: min(300px, calc(100vw - 24px));
+}
+
+.account-widget.open .account-panel {
+  display: block;
+}
+
+.account-view {
+  display: none;
+}
+
+.account-view.active {
+  display: block;
+}
+
+.account-summary {
+  align-items: center;
+  border-bottom: 1px solid var(--account-line);
+  display: grid;
+  gap: 14px;
+  grid-template-columns: 46px 1fr;
+  padding: 16px;
+}
+
+.account-avatar-large,
+.profile-avatar {
+  align-items: center;
+  background: var(--account-pink);
+  border: 2px solid #ff92ad;
+  border-radius: 50%;
+  color: var(--account-rose);
+  display: grid;
+  font-weight: 800;
+  overflow: hidden;
+  place-items: center;
+}
+
+.account-avatar-button.has-photo,
+.account-avatar-large.has-photo,
+.profile-avatar.has-photo {
+  background-color: #fff;
+  background-position: center;
+  background-size: cover;
+  color: transparent;
+}
+
+.has-photo [data-account-initials] {
+  opacity: 0;
+}
+
+.account-avatar-large {
+  font-size: 13px;
+  height: 46px;
+  width: 46px;
+}
+
+.account-summary h2 {
+  color: var(--account-text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.account-summary p {
+  color: var(--account-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu {
+  display: grid;
+  gap: 2px;
+  padding: 11px;
+}
+
+.account-menu button,
+.account-menu a {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--account-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 15px;
+  min-height: 40px;
+  padding: 10px;
+  text-align: left;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+  width: 100%;
+}
+
+.account-menu i {
+  color: var(--account-rose);
+  font-size: 14px;
+  width: 18px;
+}
+
+.account-menu button:hover,
+.account-menu a:hover {
+  background: #fff0f4;
+  color: var(--account-rose-dark);
+  transform: translateX(2px);
+}
+
+.account-panel-head {
+  align-items: center;
+  border-bottom: 1px solid var(--account-line);
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 28px 1fr;
+  min-height: 53px;
+  padding: 12px 16px;
+}
+
+.account-back {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  color: var(--account-text);
+  cursor: pointer;
+  display: grid;
+  font-size: 14px;
+  height: 28px;
+  place-items: center;
+  width: 28px;
+}
+
+.account-panel-head h2 {
+  color: var(--account-text);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.account-settings,
+.account-profile-form {
+  padding: 20px 16px 14px;
+}
+
+.settings-row,
+.theme-title {
+  align-items: center;
+  color: var(--account-text);
+  display: flex;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 12px;
+}
+
+.settings-row {
+  margin-bottom: 24px;
+}
+
+.account-menu-link {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+
+.settings-row i,
+.theme-title i {
+  color: var(--account-rose);
+}
+
+.theme-title {
+  color: #7d5362;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.theme-options {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.theme-option {
+  background: #fff;
+  border: 2px solid var(--account-line);
+  border-radius: 10px;
+  color: var(--account-text);
+  cursor: pointer;
+  display: grid;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 7px;
+  min-height: 72px;
+  place-items: center;
+  position: relative;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.theme-option i {
+  color: #7a3048;
+  font-size: 17px;
+}
+
+.theme-option.active {
+  border-color: var(--account-rose);
+  box-shadow: inset 0 0 0 1px var(--account-rose);
+}
+
+.theme-option.active::after {
+  align-items: center;
+  background: var(--account-rose);
+  border-radius: 50%;
+  color: #fff;
+  content: "\f00c";
+  display: grid;
+  font-family: "Font Awesome 6 Free";
+  font-size: 8px;
+  font-weight: 900;
+  height: 14px;
+  place-items: center;
+  position: absolute;
+  right: 9px;
+  top: 8px;
+  width: 14px;
+}
+
+.profile-avatar-wrap {
+  display: grid;
+  justify-items: center;
+  justify-content: center;
+  margin: -4px 0 13px;
+  position: relative;
+}
+
+.profile-avatar-button {
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  display: grid;
+  height: 94px;
+  padding: 0;
+  place-items: center;
+  position: relative;
+  width: 94px;
+}
+
+.profile-avatar-button:focus-visible {
+  outline: 4px solid rgba(227, 22, 71, 0.18);
+  outline-offset: 3px;
+}
+
+.profile-avatar {
+  font-size: 16px;
+  height: 84px;
+  width: 84px;
+}
+
+.profile-camera {
+  align-items: center;
+  background: var(--account-rose);
+  border: 3px solid var(--account-paper);
+  border-radius: 50%;
+  bottom: -2px;
+  color: #fff;
+  display: grid;
+  font-size: 12px;
+  height: 32px;
+  place-items: center;
+  position: absolute;
+  pointer-events: none;
+  right: calc(50% - 47px);
+  width: 32px;
+}
+
+.avatar-file-input,
+.photo-editor[hidden] {
+  display: none;
+}
+
+.photo-editor {
+  background: rgba(37, 16, 22, 0.56);
+  display: grid;
+  inset: 0;
+  padding: 20px;
+  place-items: center;
+  position: fixed;
+  z-index: 1100;
+}
+
+.photo-editor-card {
+  background: var(--account-paper);
+  border: 1px solid var(--account-line);
+  border-radius: 16px;
+  box-shadow: 0 26px 60px rgba(42, 6, 18, 0.28);
+  padding: 16px;
+  width: min(360px, calc(100vw - 28px));
+}
+
+.photo-editor-head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.photo-editor-head h2 {
+  color: var(--account-text);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.photo-icon-button {
+  align-items: center;
+  background: #fff0f4;
+  border: 0;
+  border-radius: 50%;
+  color: var(--account-rose);
+  cursor: pointer;
+  display: grid;
+  height: 32px;
+  place-items: center;
+  width: 32px;
+}
+
+.crop-stage {
+  aspect-ratio: 1 / 1;
+  background: #2d1720;
+  border-radius: 50%;
+  cursor: grab;
+  margin: 0 auto 16px;
+  overflow: hidden;
+  position: relative;
+  touch-action: none;
+  width: min(230px, calc(100vw - 88px));
+}
+
+.crop-stage:active {
+  cursor: grabbing;
+}
+
+.crop-stage img {
+  max-width: none;
+  pointer-events: none;
+  position: absolute;
+  user-select: none;
+}
+
+.crop-ring {
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.04);
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+.photo-zoom {
+  color: #815462;
+  display: grid;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 8px;
+  letter-spacing: 0.05em;
+  margin-bottom: 16px;
+  text-transform: uppercase;
+}
+
+.photo-zoom input {
+  accent-color: var(--account-rose);
+  width: 100%;
+}
+
+.photo-actions {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.photo-primary,
+.photo-secondary {
+  align-items: center;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 800;
+  height: 40px;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.photo-primary {
+  background: var(--account-rose);
+  color: #fff;
+}
+
+.photo-secondary {
+  background: #fff0f4;
+  color: var(--account-rose-dark);
+}
+
+.photo-primary:hover,
+.photo-secondary:hover,
+.photo-icon-button:hover {
+  transform: translateY(-1px);
+}
+
+.account-profile-form label {
+  color: #815462;
+  display: grid;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 8px;
+  letter-spacing: 0.05em;
+  margin-bottom: 16px;
+  text-transform: uppercase;
+}
+
+.account-profile-form input {
+  background: #fff;
+  border: 1px solid var(--account-line);
+  border-radius: 10px;
+  color: var(--account-text);
+  font-size: 14px;
+  font-weight: 500;
+  height: 39px;
+  outline: 0;
+  padding: 0 12px;
+  text-transform: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+  width: 100%;
+}
+
+.account-profile-form input::placeholder {
+  color: #b0919b;
+}
+
+.account-feedback {
+  color: #41755e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: -5px 0 11px;
+  min-height: 16px;
+}
+
+.account-feedback.is-error {
+  color: #bb3150;
+}
+
+.account-profile-form input:focus {
+  border-color: #ff92ad;
+  box-shadow: 0 0 0 4px rgba(227, 22, 71, 0.08);
+}
+
+.account-save {
+  align-items: center;
+  background: var(--account-rose);
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 15px;
+  font-weight: 800;
+  gap: 10px;
+  height: 40px;
+  justify-content: center;
+  margin-top: 2px;
+  transition:
+    background-color 0.2s ease,
+    transform 0.2s ease;
+  width: 100%;
+}
+
+.account-save:hover,
+.theme-option:hover {
+  transform: translateY(-1px);
+}
+
+.account-save:hover {
+  background: #c9113d;
+}
+
+.account-avatar-button:active,
+.account-menu button:active,
+.account-menu a:active,
+.account-back:active,
+.settings-row:active,
+.theme-option:active,
+.profile-avatar-button:active,
+.photo-primary:active,
+.photo-secondary:active,
+.photo-icon-button:active,
+.account-save:active {
+  transform: translateY(0) scale(0.98);
+}
+
+body.account-theme-dark {
+  --account-wine: #070d1d;
+  --account-rose: #8e7aff;
+  --account-rose-dark: #b9b0ff;
+  --account-pink: #172752;
+  --account-paper: #0b1122;
+  --account-soft: #101a33;
+  --account-line: #233a63;
+  --account-text: #f0f3ff;
+  --account-muted: #aab9db;
+  background-color: #050812;
+}
+
+body.account-theme-dark .account-avatar-button {
+  background: linear-gradient(145deg, #202a64, #4d3ca3);
+  border-color: rgba(166, 150, 255, 0.62);
+  color: #e5e2ff;
+}
+
+body.account-theme-dark .account-avatar-button:hover,
+body.account-theme-dark .account-widget.open .account-avatar-button {
+  background: linear-gradient(145deg, #293675, #6350c7);
+  box-shadow: 0 12px 28px rgba(61, 62, 182, 0.35);
+}
+
+body.account-theme-dark .account-panel {
+  background: #0b1122;
+  border-color: #233a63;
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.48);
+}
+
+body.account-theme-dark .account-summary,
+body.account-theme-dark .account-panel-head {
+  border-color: #233a63;
+}
+
+body.account-theme-dark .account-summary h2,
+body.account-theme-dark .account-panel-head h2,
+body.account-theme-dark .settings-row,
+body.account-theme-dark .account-menu button,
+body.account-theme-dark .account-menu a,
+body.account-theme-dark .theme-option {
+  color: #fff;
+}
+
+body.account-theme-dark .account-summary p,
+body.account-theme-dark .theme-title,
+body.account-theme-dark .account-profile-form label {
+  color: #aab9db;
+}
+
+body.account-theme-dark .account-avatar-large,
+body.account-theme-dark .profile-avatar {
+  background: #172752;
+  border-color: #6f78dc;
+  color: #c8c3ff;
+}
+
+body.account-theme-dark .account-menu i,
+body.account-theme-dark .settings-row i,
+body.account-theme-dark .theme-title i,
+body.account-theme-dark .theme-option i {
+  color: #a798ff;
+}
+
+body.account-theme-dark .account-menu button:hover,
+body.account-theme-dark .account-menu a:hover,
+body.account-theme-dark .account-back:hover {
+  background: #142342;
+  color: #dddfff;
+}
+
+body.account-theme-dark .theme-option,
+body.account-theme-dark .account-profile-form input {
+  background: #111d34;
+  border-color: #233a63;
+  color: #fff;
+}
+
+body.account-theme-dark .theme-option.active {
+  border-color: #9686ff;
+  box-shadow: inset 0 0 0 1px #9686ff;
+}
+
+body.account-theme-dark .theme-option.active::after,
+body.account-theme-dark .profile-camera,
+body.account-theme-dark .photo-primary,
+body.account-theme-dark .account-save {
+  background: linear-gradient(120deg, #6f5ce1, #9b84ff);
+}
+
+body.account-theme-dark .profile-camera {
+  border-color: #0b1122;
+}
+
+body.account-theme-dark .profile-avatar-button:focus-visible {
+  outline-color: rgba(156, 141, 255, 0.35);
+}
+
+body.account-theme-dark .photo-editor-card {
+  background: #0b1122;
+  border-color: #233a63;
+}
+
+body.account-theme-dark .photo-editor {
+  background: rgba(2, 5, 15, 0.72);
+}
+
+body.account-theme-dark .crop-stage {
+  background: #050a17;
+}
+
+body.account-theme-dark .photo-editor-head h2 {
+  color: #fff;
+}
+
+body.account-theme-dark .photo-zoom {
+  color: #aab9db;
+}
+
+body.account-theme-dark .photo-icon-button,
+body.account-theme-dark .photo-secondary {
+  background: #111d34;
+  color: #9fc8ff;
+}
+
+body.account-theme-dark .photo-icon-button:hover,
+body.account-theme-dark .photo-secondary:hover {
+  background: #1b2b50;
+}
+
+body.account-theme-dark .account-profile-form input::placeholder {
+  color: #7182aa;
+}
+
+body.account-theme-dark .account-feedback {
+  color: #a8f0cf;
+}
+
+body.account-theme-dark .account-feedback.is-error {
+  color: #ffb4c5;
+}
+
+body.account-theme-dark .account-profile-form input:focus {
+  border-color: #9788ff;
+  box-shadow: 0 0 0 4px rgba(151, 136, 255, 0.16);
+}
+
+body.account-theme-dark .photo-primary:hover,
+body.account-theme-dark .account-save:hover {
+  background: linear-gradient(120deg, #806cf0, #ad98ff);
+}
+
+/* Contraste extra para leitura confortável no painel da conta. */
+body.account-theme-dark .account-panel,
+body.account-theme-dark .photo-editor-card {
+  background: #101a30;
+  border-color: #3a5d8e;
+}
+
+body.account-theme-dark .account-summary,
+body.account-theme-dark .account-panel-head {
+  border-color: #3a5d8e;
+}
+
+body.account-theme-dark .account-summary p,
+body.account-theme-dark .theme-title,
+body.account-theme-dark .account-profile-form label,
+body.account-theme-dark .photo-zoom {
+  color: #c8d4ea;
+}
+
+body.account-theme-dark .theme-option,
+body.account-theme-dark .account-profile-form input,
+body.account-theme-dark .photo-icon-button,
+body.account-theme-dark .photo-secondary {
+  background: #172744;
+  border-color: #426796;
+  color: #edf3ff;
+}
+
+body.account-theme-dark .account-menu button:hover,
+body.account-theme-dark .account-menu a:hover,
+body.account-theme-dark .account-back:hover,
+body.account-theme-dark .photo-icon-button:hover,
+body.account-theme-dark .photo-secondary:hover {
+  background: #294269;
+  color: #fff;
+}
+
+@media (max-width: 520px) {
+  .account-widget {
+    right: 10px;
+    top: 8px;
+  }
+
+  .account-widget.teacher-offset {
+    top: 8px;
+  }
+
+  .account-avatar-button {
+    height: 42px;
+    width: 42px;
+  }
+
+  .account-panel {
+    border-radius: 14px;
+    top: 50px;
+    width: min(300px, calc(100vw - 20px));
+  }
+
+  .photo-editor-card {
+    padding: 14px;
+  }
+
+  .crop-stage {
+    width: min(220px, calc(100vw - 78px));
+  }
+}
+
+/* Final light account palette, matching the site blue/violet system. */
+:root {
+  --account-wine: #172554;
+  --account-rose: #675de5;
+  --account-rose-dark: #355cc8;
+  --account-pink: #e8f0ff;
+  --account-paper: #ffffff;
+  --account-soft: #f5f8ff;
+  --account-line: #d9e5f4;
+  --account-text: #172036;
+  --account-muted: #60708b;
+}
+
+body:not(.account-theme-dark) .account-avatar-button {
+  background: linear-gradient(145deg, #e8f2ff, #ebe7ff);
+  border-color: rgba(103, 93, 229, 0.36);
+  color: #355cc8;
+  box-shadow: 0 12px 28px rgba(36, 55, 93, 0.12);
+}
+
+body:not(.account-theme-dark) .account-avatar-button:hover,
+body:not(.account-theme-dark) .account-widget.open .account-avatar-button {
+  background: linear-gradient(145deg, #dff0ff, #ded7ff);
+  box-shadow: 0 14px 32px rgba(67, 86, 206, 0.2);
+}
+
+body:not(.account-theme-dark) .account-panel,
+body:not(.account-theme-dark) .photo-editor-card {
+  background: #ffffff;
+  border-color: #d9e5f4;
+  box-shadow: 0 24px 54px rgba(36, 55, 93, 0.16);
+}
+
+body:not(.account-theme-dark) .account-summary,
+body:not(.account-theme-dark) .account-panel-head {
+  border-color: #d9e5f4;
+}
+
+body:not(.account-theme-dark) .account-summary h2,
+body:not(.account-theme-dark) .account-panel-head h2,
+body:not(.account-theme-dark) .settings-row,
+body:not(.account-theme-dark) .account-menu button,
+body:not(.account-theme-dark) .account-menu a,
+body:not(.account-theme-dark) .theme-option {
+  color: #172036;
+}
+
+body:not(.account-theme-dark) .account-summary p,
+body:not(.account-theme-dark) .theme-title,
+body:not(.account-theme-dark) .account-profile-form label,
+body:not(.account-theme-dark) .photo-zoom {
+  color: #60708b;
+}
+
+body:not(.account-theme-dark) .account-avatar-large,
+body:not(.account-theme-dark) .profile-avatar {
+  background: #e8f0ff;
+  border-color: #9ba9ff;
+  color: #355cc8;
+}
+
+body:not(.account-theme-dark) .account-menu i,
+body:not(.account-theme-dark) .settings-row i,
+body:not(.account-theme-dark) .theme-title i,
+body:not(.account-theme-dark) .theme-option i {
+  color: #675de5;
+}
+
+body:not(.account-theme-dark) .account-menu button:hover,
+body:not(.account-theme-dark) .account-menu a:hover,
+body:not(.account-theme-dark) .account-back:hover {
+  background: #edf4ff;
+  color: #355cc8;
+}
+
+body:not(.account-theme-dark) .theme-option,
+body:not(.account-theme-dark) .account-profile-form input,
+body:not(.account-theme-dark) .photo-icon-button,
+body:not(.account-theme-dark) .photo-secondary {
+  background: #fbfdff;
+  border-color: #d9e5f4;
+  color: #172036;
+}
+
+body:not(.account-theme-dark) .theme-option.active {
+  border-color: #675de5;
+  box-shadow: inset 0 0 0 1px #675de5;
+}
+
+body:not(.account-theme-dark) .theme-option.active::after,
+body:not(.account-theme-dark) .profile-camera,
+body:not(.account-theme-dark) .photo-primary,
+body:not(.account-theme-dark) .account-save {
+  background: linear-gradient(120deg, #365fca, #7868ee);
+}
+
+body:not(.account-theme-dark) .profile-camera {
+  border-color: #ffffff;
+}
+
+body:not(.account-theme-dark) .profile-avatar-button:focus-visible {
+  outline-color: rgba(103, 93, 229, 0.22);
+}
+
+body:not(.account-theme-dark) .photo-editor {
+  background: rgba(23, 32, 54, 0.54);
+}
+
+body:not(.account-theme-dark) .crop-stage {
+  background: #172036;
+}
+
+body:not(.account-theme-dark) .photo-icon-button,
+body:not(.account-theme-dark) .photo-secondary {
+  color: #355cc8;
+}
+
+body:not(.account-theme-dark) .photo-icon-button:hover,
+body:not(.account-theme-dark) .photo-secondary:hover {
+  background: #edf4ff;
+}
+
+body:not(.account-theme-dark) .account-profile-form input::placeholder {
+  color: #8b9ab3;
+}
+
+body:not(.account-theme-dark) .account-feedback {
+  color: #14755e;
+}
+
+body:not(.account-theme-dark) .account-feedback.is-error {
+  color: #be315f;
+}
+
+body:not(.account-theme-dark) .account-profile-form input:focus {
+  border-color: #8ea3f6;
+  box-shadow: 0 0 0 4px rgba(103, 93, 229, 0.1);
+}
+
+body:not(.account-theme-dark) .photo-primary:hover,
+body:not(.account-theme-dark) .account-save:hover {
+  background: linear-gradient(120deg, #426ed5, #8b79f7);
+}

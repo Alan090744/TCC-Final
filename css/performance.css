@@ -1,0 +1,65 @@
+html.is-low-power *,
+html.prefers-reduced-motion * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.001ms !important;
+}
+
+html.is-low-power .learning-video,
+html.prefers-reduced-motion .hero-video,
+html.prefers-reduced-motion .learning-video,
+html.is-data-saver .hero-video,
+html.is-data-saver .learning-video,
+html.is-mobile-viewport .hero-video,
+html.is-mobile-viewport .learning-video {
+  display: none;
+}
+
+.hero-video:not([data-video-ready]),
+.learning-video:not([data-video-ready]) {
+  opacity: 0;
+}
+
+.hero-video[data-video-ready],
+.learning-video[data-video-ready] {
+  opacity: 1;
+  transition: opacity 240ms ease;
+}
+
+html.is-low-power .course-grid.is-filtering .course-card,
+html.is-low-power .course-card,
+html.is-low-power .trail-card,
+html.is-low-power .filters button,
+html.is-low-power .btn-primary,
+html.is-low-power .btn-secondary {
+  animation: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.is-low-power [style*="backdrop-filter"],
+html.is-low-power .account-menu,
+html.is-low-power .user-widget {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.section,
+.courses-grid,
+.trails,
+.learning {
+  content-visibility: auto;
+  contain-intrinsic-size: 720px;
+}
+
+img {
+  content-visibility: auto;
+}
+
+@media (max-width: 760px) {
+  .hero-video,
+  .learning-video {
+    display: none;
+  }
+}

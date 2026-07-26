@@ -1,0 +1,38 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teste móvel CPS Academy</title>
+      <link rel="stylesheet" href="../css/accessibility.css" />
+    <link rel="stylesheet" href="../css/performance.css" />
+</head>
+  <body>
+    <script>
+      const localHosts = ["localhost", "127.0.0.1", ""];
+
+      if (!localHosts.includes(location.hostname)) {
+        location.replace("login.html");
+      } else {
+        localStorage.setItem("cpsUserSession", JSON.stringify({
+          isLoggedIn: true,
+          profile: "Aluno",
+          firstName: "Ana",
+          lastName: "Teste",
+          email: "ana.teste@etec.sp.gov.br",
+          theme: "dark",
+          avatarImage: ""
+        }));
+        location.replace("site.html");
+      }
+    </script>
+    <script src="../js/performance.js"></script>
+    <script src="../js/vlibras-accessibility.js"></script>
+    <div vw class="enabled">
+      <div vw-access-button class="active"></div>
+      <div vw-plugin-wrapper>
+        <div class="vw-plugin-top-wrapper"></div>
+      </div>
+    </div></body>
+</html>
+
