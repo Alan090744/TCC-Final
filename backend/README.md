@@ -14,14 +14,23 @@ Back-end Django REST para autenticação, catálogo de cursos, aulas, progresso,
 No PowerShell, a partir da raiz do projeto:
 
 ```powershell
+cd caminho\para\WEB
+Copy-Item backend\.env.example backend\.env
+py -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 backend\.venv\Scripts\python.exe backend\manage.py migrate
-$env:SEED_TEACHER_PASSWORD="defina-uma-senha-local-de-professor"
-$env:SEED_STUDENT_PASSWORD="defina-uma-senha-local-de-aluno"
 backend\.venv\Scripts\python.exe backend\manage.py seed_demo_data
-backend\.venv\Scripts\python.exe backend\manage.py runserver
+backend\.venv\Scripts\python.exe backend\manage.py runserver 127.0.0.1:8020
 ```
 
-Documentação interativa: `http://127.0.0.1:8000/api/docs/`.
+Documentação interativa: `http://127.0.0.1:8020/api/docs/`.
+
+Usuários demo criados pelo `seed_demo_data`:
+
+| Perfil | E-mail | Senha |
+| --- | --- | --- |
+| Aluno | `aluno.cps@etec.sp.gov.br` | `2026` |
+| Professor | `professor.cps@etec.sp.gov.br` | `etec2026` |
 
 ## Autenticação
 

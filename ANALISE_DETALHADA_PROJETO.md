@@ -39,18 +39,38 @@ Arquivo de entrada minimo. Redireciona imediatamente para `html/site.html` usand
 
 Declara o projeto Node apenas para servir o frontend e checar sintaxe JS. Scripts principais:
 
-- `frontend`: roda `http-server . -p 5520 -c-1`.
+- `frontend`: roda `node scripts/secure-static-server.js`.
 - `check:js`: roda `node --check` em todos os scripts JS do projeto.
 
-Nao ha build/bundler; e um frontend estatico puro.
+Nao ha build/bundler; e um frontend estatico puro. O servidor atual e proprio do projeto e restringe o acesso a diretorios permitidos, evitando expor arquivos locais como backend, `.env`, caches ou ferramentas.
 
 ### `package-lock.json`
 
 Trava as dependencias NPM, basicamente `http-server` e suas dependencias transitivas. Deve ser mantido se o projeto continuar usando NPM para executar o servidor local.
 
+### `.vercelignore`
+
+Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `backend/.venv/`, banco local, `.env`, `backend/media/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
+
+### `.netlifyignore`
+
+Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, caches Python, banco SQLite, `.env`, uploads e logs.
+
+### `.dockerignore`
+
+Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, `backend/media/`, caches e logs.
+
+### `scripts/secure-static-server.js`
+
+Servidor estatico seguro do frontend. Atende somente `html/`, `css/`, `js/`, `assets/`, `videos/`, `vendor/` e `index.html`, com cabecalhos de seguranca e bloqueio de caminhos suspeitos. Substitui o uso direto de `http-server` no script `frontend`.
+
 ### `rodar-projeto.bat`
 
 Atalho Windows para abrir duas janelas: backend Django em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local. Depende de `backend/.venv` ja existir.
+
+### `rodar-projeto.ps1`
+
+Script principal chamado pelo `rodar-projeto.bat`. Ele normaliza a variavel de ambiente `Path` do processo antes de iniciar backend e frontend, removendo a duplicidade `Path`/`PATH` que pode aparecer no Windows. Apos a correcao, o frontend passou a ser iniciado pelo `node.exe` diretamente (`node scripts/secure-static-server.js`), evitando passar por `npm` com ambiente duplicado.
 
 ### `abrir-vscode.bat`
 
@@ -58,7 +78,64 @@ Atalho para abrir a pasta no VS Code. Tenta usar `code` no PATH e, se nao encont
 
 ### `usar-node-local.bat`
 
-Adiciona `tools\node` ao PATH e mostra versoes de Node/NPM. Atualmente nao ha pasta `tools/` no inventario principal, entao este arquivo parece preparado para um Node portatil/local, mas depende dessa pasta existir.
+Atalho para abrir um terminal com Node local. Antes ele alterava `PATH` diretamente no Batch, o que podia manter ou agravar a duplicidade `Path`/`PATH`. Agora ele delega para `scripts/usar-node-local.ps1`, que limpa as duas variaveis do processo e recria apenas `Path`.
+
+### `scripts/usar-node-local.ps1`
+
+Script adicionado para preparar o Node local com seguranca no Windows. Ele monta o PATH do processo com `tools\node` e o valor atual, remove `Path` e `PATH`, e recria somente `Path`. Depois abre `cmd` mostrando as versoes de Node e NPM.
+
+## Registro de incidente: conflito `Path`/`PATH` no deploy
+
+### Sintoma relatado
+
+Ao tentar subir o projeto, aparecia um conflito relacionado a `path/PATH`. A primeira suspeita era colisao de arquivos ou pastas com nomes iguais diferenciados apenas por maiusculas e minusculas, algo comum quando um projeto sai do Windows e vai para um ambiente Linux/case-sensitive.
+
+### Causa raiz encontrada
+
+A varredura completa nao encontrou arquivos duplicados por case, ou seja, nao havia um arquivo `path` e outro `PATH` no projeto. O problema real estava no ambiente do Windows: o processo tinha as duas variaveis de ambiente `Path` e `PATH` ao mesmo tempo.
+
+No Windows, nomes de variaveis de ambiente nao diferenciam maiusculas/minusculas na pratica, mas algumas ferramentas multiplataforma, principalmente Node, NPM e ferramentas de deploy, enxergam as duas chaves separadas. O Node confirmou o ambiente duplicado ao listar `PATH,Path` em `process.env`. Isso pode causar erro de conflito ao executar scripts, instalar dependencias, empacotar ou enviar o projeto.
+
+Tambem foi identificado um risco paralelo de deploy: a pasta do projeto continha itens locais grandes ou sensiveis, como `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, caches e arquivos gerados. O `.gitignore` ja protegia varios desses itens no Git, mas uploads por pasta/zip ou plataformas especificas podem precisar de ignores proprios.
+
+Apos o teste de login, tambem foi identificado que o banco local estava sem os usuarios demo. O comando `seed_demo_data` foi executado para recriar aluno e professor com as senhas definidas no ambiente. Para o grupo baixar o projeto com menos atrito, `backend/.env.example` passou a trazer SQLite como banco local padrao e senhas demo conhecidas: aluno `2026` e professor `etec2026`.
+
+### O que foi corrigido
+
+1. `rodar-projeto.ps1` passou a limpar o ambiente do processo removendo `Path` e `PATH` e recriando apenas `Path`.
+2. `rodar-projeto.ps1` passou a iniciar o frontend pelo `node.exe` diretamente, usando `node scripts/secure-static-server.js`, reduzindo a chance de o `npm` herdar o ambiente duplicado.
+3. `usar-node-local.bat` deixou de modificar `PATH` diretamente.
+4. `scripts/usar-node-local.ps1` foi criado para preparar o terminal com Node local e normalizar `Path`/`PATH`.
+5. `.vercelignore`, `.netlifyignore` e `.dockerignore` foram adicionados para impedir que deploys enviem dependencias locais, ambiente virtual, banco local, `.env`, uploads, caches e logs.
+6. `backend/.env.example` foi ajustado para usar SQLite por padrao em desenvolvimento local, evitando depender de MySQL para o primeiro teste.
+7. `README.md` e `backend/README.md` passaram a documentar como criar `.env`, instalar dependencias, rodar migrations, criar dados demo e subir backend/frontend.
+
+### Arquivos envolvidos na correcao
+
+- `rodar-projeto.ps1`
+- `usar-node-local.bat`
+- `scripts/usar-node-local.ps1`
+- `.vercelignore`
+- `.netlifyignore`
+- `.dockerignore`
+- `backend/.env.example`
+- `README.md`
+- `backend/README.md`
+
+### Validacoes realizadas
+
+- Checagem de duplicidade de caminhos por maiuscula/minuscula: nenhum conflito encontrado.
+- Checagem do ambiente antes da correcao: o processo tinha `Path` e `PATH`.
+- Checagem do ambiente apos a rotina de limpeza: restou apenas `Path`.
+- Checagem de sintaxe PowerShell: OK.
+- Checagem de sintaxe JavaScript com `node --check`: OK.
+- Checagem Django com `manage.py check`: OK, sem issues.
+- Simulacao de pacote limpo de deploy: cerca de 110 arquivos e 20.7 MB, sem `tools/`, `.venv`, `.env`, banco local e caches.
+- Login demo testado na API em `127.0.0.1:8020`: aluno e professor retornaram HTTP 200.
+
+### Conclusao do incidente
+
+O erro nao era uma colisao real de arquivos `path/PATH`. A causa era a duplicidade da variavel de ambiente `Path`/`PATH` no Windows, somada ao risco de empacotamento de arquivos locais que nao deveriam ir para producao. A correcao normaliza o ambiente antes de executar Node/NPM, documenta ignores especificos para deploy e deixa o projeto mais previsivel para outro integrante baixar, instalar dependencias e subir backend/frontend.
 
 ### `teclado login.jpg`
 
@@ -506,7 +583,7 @@ Ignora `.env`, `.venv/`, `db.sqlite3`, caches Python e relatorios de cobertura. 
 
 ### `backend/.env.example`
 
-Modelo de variaveis de ambiente. Documenta debug, secret key, hosts, CORS, SQLite, senhas de seed, producao, PostgreSQL, throttle e limites de upload.
+Modelo de variaveis de ambiente. Agora usa SQLite como padrao local para facilitar a primeira execucao por outros integrantes do grupo. Tambem documenta debug, secret key, hosts, CORS, senhas demo de seed, producao, MySQL opcional, throttle e limites de upload.
 
 Ponto forte:
 

@@ -1,0 +1,17 @@
+node_modules/
+tools/
+backend/.venv/
+backend/db.sqlite3
+backend/.env
+backend/media/
+.codex-checks/
+.codex-run/
+.codex-installers/
+.runtime-logs/
+.agents/
+.npm-cache/
+.vscode/
+dados-importantes/
+**/__pycache__/
+*.py[cod]
+*.log

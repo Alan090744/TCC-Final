@@ -111,14 +111,16 @@ if ($BusyPorts.Count -gt 0) {
     exit 1
 }
 
-$FrontendCommand = if (Test-CommandAvailable -Command "npm.cmd") {
-    "npm.cmd run frontend"
-} elseif (Test-Path -LiteralPath $LocalNodeExe) {
-    "tools\node\node.exe scripts\secure-static-server.js"
+$NodeCommand = if (Test-Path -LiteralPath $LocalNodeExe) {
+    "tools\node\node.exe"
+} elseif (Test-CommandAvailable -Command "node.exe") {
+    "node.exe"
 } else {
     Write-Error "Node.js nao encontrado. Instale o Node local em tools\node antes de subir o frontend."
     exit 1
 }
+
+$FrontendCommand = "$NodeCommand scripts\secure-static-server.js"
 
 Start-CpsConsole -Title "CPS Academy API" -WorkingDirectory $BackendDir -Command ".venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020 --noreload"
 Start-CpsConsole -Title "CPS Academy Site" -WorkingDirectory $Root -Command $FrontendCommand

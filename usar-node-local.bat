@@ -1,7 +1,4 @@
 @ECHO OFF
-SET "PATH=%~dp0tools\node;%PATH%"
-ECHO Node local ativo:
-node -v
-ECHO npm local ativo:
-npm -v
-cmd /k
+SET "ROOT=%~dp0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\usar-node-local.ps1"
+IF ERRORLEVEL 1 PAUSE
