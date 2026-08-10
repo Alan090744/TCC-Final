@@ -22,6 +22,26 @@ Requisitos:
 
 - Docker Desktop instalado e aberto.
 
+### Maquina nova ou outro membro do grupo
+
+Quem baixar o projeto do GitHub **nao precisa** receber `php/.env` nem a pasta `tools/` para rodar com Docker.
+
+Motivo:
+
+- `docker-compose.yml` ja contem as variaveis locais necessarias para o ambiente de TCC/desenvolvimento.
+- O backend PHP carrega as configuracoes do Docker por variaveis de ambiente.
+- O MySQL sobe em container proprio e cria o banco `cps_academy`.
+- A imagem PHP e a imagem Node sao baixadas pelo Docker; por isso a pasta `tools/` nao e necessaria.
+- O backend prepara tabelas e usuarios demo automaticamente ao iniciar.
+
+Em uma maquina nova, o passo a passo e:
+
+```powershell
+git clone https://github.com/Alan090744/TCC-Final.git
+cd TCC-Final
+docker compose up --build -d
+```
+
 Na raiz do projeto:
 
 ```powershell
@@ -152,7 +172,7 @@ http://127.0.0.1:5520/html/site.html
 
 ## Usuarios demo
 
-Depois de rodar `scripts\setup-php-mysql.ps1`, use:
+Depois de rodar Docker ou `scripts\setup-php-mysql.ps1`, use:
 
 | Perfil | E-mail | Senha |
 | --- | --- | --- |
