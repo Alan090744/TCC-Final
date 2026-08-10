@@ -1,0 +1,63 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: cps-academy-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_local_2026
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: cps_academy
+      MYSQL_USER: cps_academy
+      MYSQL_PASSWORD: cps_academy_2026
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_local_2026"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: cps-academy-backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: docker
+      FRONTEND_ORIGINS: http://127.0.0.1:5520,http://localhost:5520
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: cps_academy
+      DB_USERNAME: cps_academy
+      DB_PASSWORD: cps_academy_2026
+      DB_ROOT_USERNAME: root
+      DB_ROOT_PASSWORD: root_local_2026
+      SEED_STUDENT_PASSWORD: 2026
+      SEED_TEACHER_PASSWORD: etec2026
+    ports:
+      - "8020:8020"
+    volumes:
+      - php_uploads:/app/php/public/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+    container_name: cps-academy-frontend
+    restart: unless-stopped
+    environment:
+      FRONTEND_HOST: 0.0.0.0
+      FRONTEND_PORT: 5520
+    ports:
+      - "5520:5520"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
+  php_uploads:

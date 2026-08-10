@@ -2,7 +2,49 @@
 
 Projeto web da CPS Academy com frontend estatico e backend PHP + MySQL.
 
-## Rodar localmente
+## Rodar com Docker
+
+Este e o caminho recomendado. Ele sobe frontend, backend PHP e MySQL com um comando.
+
+Requisitos:
+
+- Docker Desktop instalado e aberto.
+
+Na raiz do projeto:
+
+```powershell
+docker compose up --build
+```
+
+Ou pelo atalho PowerShell:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File subir-docker.ps1
+```
+
+Depois acesse:
+
+```text
+Frontend: http://127.0.0.1:5520/html/site.html
+Backend:  http://127.0.0.1:8020/api/docs/
+```
+
+Para parar:
+
+```powershell
+docker compose down
+```
+
+O banco MySQL local fica salvo no volume Docker `mysql_data`. Isso e gratuito para desenvolvimento local. Voce so precisara pagar algo se depois escolher uma hospedagem externa para o banco.
+
+Para apagar o banco local e recriar do zero:
+
+```powershell
+docker compose down -v
+docker compose up --build
+```
+
+## Rodar manualmente sem Docker
 
 Use dois terminais PowerShell.
 

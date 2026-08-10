@@ -13,7 +13,7 @@ function cps_load_env(): array
     }
 
     $env = [];
-    $files = [__DIR__ . '/.env', __DIR__ . '/.env.example'];
+    $files = [__DIR__ . '/.env.example', __DIR__ . '/.env'];
 
     foreach ($files as $file) {
         if (!is_file($file)) {
@@ -35,6 +35,15 @@ function cps_load_env(): array
     foreach ($_ENV as $key => $value) {
         if (is_string($value)) {
             $env[$key] = $value;
+        }
+    }
+
+    $systemEnv = getenv();
+    if (is_array($systemEnv)) {
+        foreach ($systemEnv as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $env[$key] = $value;
+            }
         }
     }
 
@@ -148,7 +157,7 @@ function cps_setup_database(): void
 
     $root = cps_pdo('', true);
     $root->exec('CREATE DATABASE IF NOT EXISTS ' . cps_quote_identifier($database) . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-    foreach (array_unique([$host, 'localhost']) as $accountHost) {
+    foreach (array_unique([$host, 'localhost', '%']) as $accountHost) {
         $account = cps_quote_sql_string($username) . '@' . cps_quote_sql_string($accountHost);
         $root->exec('CREATE USER IF NOT EXISTS ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));
         $root->exec('ALTER USER ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));

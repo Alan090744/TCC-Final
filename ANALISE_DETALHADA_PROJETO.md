@@ -23,8 +23,61 @@ Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo vi
 - **Backend legado:** Django REST em `backend/`, mantido como referencia historica e alternativa tecnica, mas nao e mais o fluxo principal de subida local.
 - **Execucao local atual:** frontend na porta `5520`; backend PHP/MySQL na porta `8020`.
 - **Persistencia local atual:** MySQL no banco `cps_academy`; `php/.env` fica local e ignorado pelo Git.
+- **Execucao recomendada:** Docker Compose com containers `mysql`, `backend` e `frontend`.
 - **Autenticacao:** token da API, salvo no navegador em `localStorage`.
 - **Acessibilidade:** VLibras, tutorial interativo, textos ARIA, reducao de movimento e cuidados de performance.
+
+## Registro de dockerizacao: um comando para frontend, backend e banco
+
+### Objetivo
+
+Foi criada uma estrutura Docker para subir o projeto com um comando so, evitando conflitos de Node, PHP, MySQL, PATH do Windows e ambiente virtual Python. O comando recomendado passa a ser:
+
+```powershell
+docker compose up --build
+```
+
+### Como ficou a arquitetura em container
+
+- `mysql`: container com MySQL 8.0 Community, banco `cps_academy` e volume persistente `mysql_data`.
+- `backend`: container PHP 8.3 com extensao `pdo_mysql`, executando a API em `0.0.0.0:8020`.
+- `frontend`: container Node 20 apenas para servir os arquivos estaticos com `scripts/secure-static-server.js` em `0.0.0.0:5520`.
+
+### Sobre custo do banco
+
+O banco criado pelo Docker e local e gratuito para desenvolvimento. Ele usa MySQL Community dentro da maquina do desenvolvedor. Nao ha cobranca enquanto o projeto roda localmente em Docker. Custo so passa a existir se o grupo decidir contratar uma hospedagem externa de MySQL ou um provedor de aplicacao na nuvem.
+
+### O que foi feito
+
+1. `docker-compose.yml` foi criado para orquestrar MySQL, backend e frontend.
+2. `docker/php/Dockerfile` foi criado para montar a imagem do backend PHP com `pdo_mysql`.
+3. `docker/php/start.sh` foi criado para aguardar o MySQL, preparar o banco e subir a API.
+4. `docker/frontend/Dockerfile` foi criado para montar a imagem do frontend estatico com Node.
+5. `subir-docker.ps1` foi criado como atalho Windows para `docker compose up --build`.
+6. `parar-docker.ps1` foi criado como atalho para `docker compose down`.
+7. `database/README.md` foi criado explicando custo, volume local, reset do banco e usuarios demo.
+8. `php/app.php` passou a ler variaveis de ambiente reais do Docker via `getenv()`.
+9. `php/app.php` passou a carregar `php/.env.example` antes de `php/.env`, garantindo que o `.env` local sobrescreva o modelo.
+10. `php/app.php` passou a criar permissao MySQL tambem para `%`, alem de `localhost` e host configurado, deixando a conexao entre containers mais robusta.
+
+### Segurança e isolamento
+
+O MySQL nao foi publicado em porta da maquina host no `docker-compose.yml`; ele fica acessivel apenas pela rede interna do Docker. O frontend continua em `5520` e o backend em `8020`, que sao as unicas portas publicadas para uso local no navegador.
+
+### Como resetar o banco Docker
+
+Parar sem apagar dados:
+
+```powershell
+docker compose down
+```
+
+Apagar o banco e recriar tudo:
+
+```powershell
+docker compose down -v
+docker compose up --build
+```
 
 ## Registro de migracao: backend PHP + MySQL
 

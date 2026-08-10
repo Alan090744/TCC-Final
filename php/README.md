@@ -2,6 +2,16 @@
 
 Este backend responde as rotas usadas pelo frontend em `http://127.0.0.1:8020/api/v1`.
 
+## Subir com Docker
+
+Na raiz do projeto:
+
+```powershell
+docker compose up --build
+```
+
+O Docker sobe MySQL e backend juntos. O backend usa `DB_HOST=mysql` dentro da rede interna dos containers.
+
 ## Preparar banco
 
 ```powershell
