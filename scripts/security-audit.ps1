@@ -1,0 +1,129 @@
+$ErrorActionPreference = "Stop"
+
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+
+function Read-ProjectFile($Path) {
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return ""
+    }
+
+    return Get-Content -LiteralPath $Path -Raw
+}
+
+$Checks = @(
+    @{
+        Name = "MySQL nao exposto para o host"
+        Weight = 10
+        Passed = (Read-ProjectFile "docker-compose.yml") -notmatch "3306\s*:\s*3306"
+    },
+    @{
+        Name = "Chave de criptografia configurada"
+        Weight = 10
+        Passed = (Read-ProjectFile "php\.env.example") -match "APP_ENCRYPTION_KEY="
+    },
+    @{
+        Name = "Criptografia AES-256-GCM no backend"
+        Weight = 12
+        Passed = (Read-ProjectFile "php\app.php") -match "aes-256-gcm"
+    },
+    @{
+        Name = "Videos em armazenamento privado"
+        Weight = 10
+        Passed = (Read-ProjectFile "php\app.php") -match "storage/private/videos|private/videos"
+    },
+    @{
+        Name = "Rota autenticada de video"
+        Weight = 10
+        Passed = (Read-ProjectFile "php\app.php") -match "cps_stream_lesson_video" -and (Read-ProjectFile "js\pagina3.js") -match "Authorization"
+    },
+    @{
+        Name = "Tokens com expiracao"
+        Weight = 8
+        Passed = (Read-ProjectFile "php\app.php") -match "expires_at > NOW"
+    },
+    @{
+        Name = "Rate limit de login"
+        Weight = 8
+        Passed = (Read-ProjectFile "php\app.php") -match "login_attempts" -and (Read-ProjectFile "php\app.php") -match "Muitas tentativas"
+    },
+    @{
+        Name = "Erros internos nao vazam detalhe ao usuario"
+        Weight = 8
+        Passed = (Read-ProjectFile "php\app.php") -match "cps_internal_error" -and (Read-ProjectFile "php\app.php") -notmatch "Erro de banco de dados: "
+    },
+    @{
+        Name = "Uploads locais ignorados no Git"
+        Weight = 6
+        Passed = (Read-ProjectFile ".gitignore") -match "php/storage/" -and (Read-ProjectFile ".gitignore") -match "php/.env"
+    },
+    @{
+        Name = "URLs externas de video desativadas por padrao"
+        Weight = 6
+        Passed = (Read-ProjectFile "php\.env.example") -match "ALLOW_EXTERNAL_VIDEO_URLS=false"
+    },
+    @{
+        Name = "CSP presente no servidor frontend"
+        Weight = 6
+        Passed = (Read-ProjectFile "scripts\secure-static-server.js") -match "Content-Security-Policy"
+    },
+    @{
+        Name = "Relatorio de auditoria documentado"
+        Weight = 6
+        Passed = Test-Path -LiteralPath "SEGURANCA_AUDITORIA.md"
+    },
+    @{
+        Name = "HTTPS obrigatorio configurado para producao"
+        Weight = 7
+        Passed = (Read-ProjectFile "README.md") -match "HTTPS obrigatorio"
+    },
+    @{
+        Name = "Token em cookie HttpOnly"
+        Weight = 7
+        Passed = (Read-ProjectFile "php\app.php") -match "HttpOnly" -and (Read-ProjectFile "php\app.php") -match "SameSite"
+    },
+    @{
+        Name = "Varredura de malware em upload"
+        Weight = 7
+        Passed = (Read-ProjectFile "php\app.php") -match "clamav|malware|virus"
+    },
+    @{
+        Name = "Backup automatizado do banco"
+        Weight = 7
+        Passed = Test-Path -LiteralPath "scripts\backup-mysql.ps1"
+    }
+)
+
+$Total = 0
+$Score = 0
+
+foreach ($Check in $Checks) {
+    $Total += [int]$Check.Weight
+}
+
+Write-Host "Auditoria de seguranca CPS Academy"
+Write-Host ""
+
+foreach ($Check in $Checks) {
+    if ($Check.Passed) {
+        $Score += $Check.Weight
+        Write-Host "[OK]   $($Check.Name)"
+    } else {
+        Write-Host "[RISCO] $($Check.Name)"
+    }
+}
+
+$Percent = [Math]::Round(($Score / $Total) * 100)
+
+Write-Host ""
+Write-Host "Nota tecnica de seguranca: $Percent%"
+
+if ($Percent -lt 66) {
+    Write-Host "Status: ainda inseguro para dados reais."
+} elseif ($Percent -lt 81) {
+    Write-Host "Status: bom para TCC/local, precisa hardening para producao."
+} elseif ($Percent -lt 91) {
+    Write-Host "Status: perto de beta fechado, ainda precisa infraestrutura segura."
+} else {
+    Write-Host "Status: maturidade alta."
+}

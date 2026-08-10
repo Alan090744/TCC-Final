@@ -37,6 +37,18 @@ docker compose down
 
 O banco MySQL local fica salvo no volume Docker `mysql_data`. Isso e gratuito para desenvolvimento local. Voce so precisara pagar algo se depois escolher uma hospedagem externa para o banco.
 
+## Seguranca e auditoria
+
+O projeto tem um relatorio de seguranca em `SEGURANCA_AUDITORIA.md` e um tester automatico:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.ps1
+```
+
+Nota atual da auditoria: **78% / 100%**.
+
+Observacao importante: a chave `APP_ENCRYPTION_KEY` do repositorio e apenas para ambiente local/TCC. Em producao, gere outra chave e configure como segredo fora do GitHub.
+
 Para apagar o banco local e recriar do zero:
 
 ```powershell

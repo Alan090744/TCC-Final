@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 const CPS_PUBLIC_DIR = __DIR__ . '/public';
+const CPS_STORAGE_DIR = __DIR__ . '/storage';
+const CPS_ENCRYPTION_PREFIX = 'enc:v1:';
+const CPS_VIDEO_MAGIC = 'CPSENC1';
 
 function cps_load_env(): array
 {
@@ -56,6 +59,12 @@ function cps_env(string $key, ?string $default = null): ?string
     return $env[$key] ?? $default;
 }
 
+function cps_env_bool(string $key, bool $default = false): bool
+{
+    $value = strtolower(trim(cps_env($key, $default ? 'true' : 'false') ?? ''));
+    return in_array($value, ['1', 'true', 'yes', 'on'], true);
+}
+
 function cps_pdo(?string $database = null, bool $root = false): PDO
 {
     $host = cps_env('DB_HOST', '127.0.0.1');
@@ -92,6 +101,7 @@ function cps_send_json(mixed $payload, int $status = 200): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store');
 
     if ($status !== 204) {
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -113,9 +123,102 @@ function cps_error(string $message, int $status = 400, string $field = 'detail')
     cps_send_json([$field => $message], $status);
 }
 
+function cps_internal_error(Throwable $error): void
+{
+    error_log('[CPS Academy] ' . $error::class . ': ' . $error->getMessage());
+    cps_error('Erro interno do servidor. Tente novamente mais tarde.', 500);
+}
+
+function cps_crypto_key(): string
+{
+    $configured = trim(cps_env('APP_ENCRYPTION_KEY', '') ?? '');
+
+    if (str_starts_with($configured, 'base64:')) {
+        $key = base64_decode(substr($configured, 7), true);
+
+        if (is_string($key) && strlen($key) === 32) {
+            return $key;
+        }
+    }
+
+    if ($configured !== '') {
+        return hash('sha256', $configured, true);
+    }
+
+    throw new RuntimeException('APP_ENCRYPTION_KEY nao configurada.');
+}
+
+function cps_lookup_hash(string $value): string
+{
+    return hash_hmac('sha256', strtolower(trim($value)), cps_crypto_key());
+}
+
+function cps_is_encrypted(?string $value): bool
+{
+    return is_string($value) && str_starts_with($value, CPS_ENCRYPTION_PREFIX);
+}
+
+function cps_encrypt_string(?string $value): string
+{
+    $plain = (string)($value ?? '');
+
+    if ($plain === '' || cps_is_encrypted($plain)) {
+        return $plain;
+    }
+
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', cps_crypto_key(), OPENSSL_RAW_DATA, $iv, $tag);
+
+    if ($cipher === false) {
+        throw new RuntimeException('Falha ao criptografar dado sensivel.');
+    }
+
+    return CPS_ENCRYPTION_PREFIX . base64_encode($iv . $tag . $cipher);
+}
+
+function cps_decrypt_string(?string $value): string
+{
+    $encoded = (string)($value ?? '');
+
+    if ($encoded === '' || !cps_is_encrypted($encoded)) {
+        return $encoded;
+    }
+
+    $payload = base64_decode(substr($encoded, strlen(CPS_ENCRYPTION_PREFIX)), true);
+
+    if (!is_string($payload) || strlen($payload) < 29) {
+        return '';
+    }
+
+    $iv = substr($payload, 0, 12);
+    $tag = substr($payload, 12, 16);
+    $cipher = substr($payload, 28);
+    $plain = openssl_decrypt($cipher, 'aes-256-gcm', cps_crypto_key(), OPENSSL_RAW_DATA, $iv, $tag);
+
+    return is_string($plain) ? $plain : '';
+}
+
+function cps_email_storage(string $email): array
+{
+    $normalized = strtolower(trim($email));
+    $lookup = cps_lookup_hash($normalized);
+
+    return [
+        'lookup' => $lookup,
+        'stored' => $lookup . '@encrypted.local',
+        'cipher' => cps_encrypt_string($normalized),
+    ];
+}
+
 function cps_allowed_origins(): array
 {
     return array_filter(array_map('trim', explode(',', cps_env('FRONTEND_ORIGINS', 'http://127.0.0.1:5520,http://localhost:5520') ?? '')));
+}
+
+function cps_backend_public_url(): string
+{
+    return rtrim(cps_env('BACKEND_PUBLIC_URL', 'http://127.0.0.1:8020') ?? 'http://127.0.0.1:8020', '/');
 }
 
 function cps_apply_cors(): void
@@ -131,6 +234,9 @@ function cps_apply_cors(): void
     header('Access-Control-Allow-Headers: Authorization, Content-Type');
     header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
     header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         http_response_code(204);
@@ -146,6 +252,70 @@ function cps_quote_identifier(string $value): string
 function cps_quote_sql_string(string $value): string
 {
     return "'" . str_replace(["\\", "'"], ["\\\\", "\\'"], $value) . "'";
+}
+
+function cps_storage_path(string $relativePath): string
+{
+    $normalized = str_replace('\\', '/', $relativePath);
+
+    if ($normalized === '' || str_contains($normalized, '..') || str_starts_with($normalized, '/')) {
+        throw new RuntimeException('Caminho de arquivo invalido.');
+    }
+
+    return CPS_STORAGE_DIR . '/' . $normalized;
+}
+
+function cps_mime_from_video_path(string $path): string
+{
+    $lower = strtolower($path);
+
+    return match (true) {
+        str_contains($lower, '.webm.') || str_ends_with($lower, '.webm') => 'video/webm',
+        str_contains($lower, '.mov.') || str_ends_with($lower, '.mov') => 'video/quicktime',
+        default => 'video/mp4',
+    };
+}
+
+function cps_encrypt_file(string $source, string $target): void
+{
+    $plain = file_get_contents($source);
+
+    if ($plain === false) {
+        throw new RuntimeException('Nao foi possivel ler o arquivo enviado.');
+    }
+
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', cps_crypto_key(), OPENSSL_RAW_DATA, $iv, $tag);
+
+    if ($cipher === false) {
+        throw new RuntimeException('Nao foi possivel criptografar o arquivo enviado.');
+    }
+
+    if (file_put_contents($target, CPS_VIDEO_MAGIC . $iv . $tag . $cipher, LOCK_EX) === false) {
+        throw new RuntimeException('Nao foi possivel salvar o arquivo criptografado.');
+    }
+}
+
+function cps_decrypt_file(string $path): string
+{
+    $payload = file_get_contents($path);
+
+    if ($payload === false || !str_starts_with($payload, CPS_VIDEO_MAGIC) || strlen($payload) < strlen(CPS_VIDEO_MAGIC) + 28) {
+        throw new RuntimeException('Arquivo de video invalido.');
+    }
+
+    $offset = strlen(CPS_VIDEO_MAGIC);
+    $iv = substr($payload, $offset, 12);
+    $tag = substr($payload, $offset + 12, 16);
+    $cipher = substr($payload, $offset + 28);
+    $plain = openssl_decrypt($cipher, 'aes-256-gcm', cps_crypto_key(), OPENSSL_RAW_DATA, $iv, $tag);
+
+    if (!is_string($plain)) {
+        throw new RuntimeException('Nao foi possivel descriptografar o video.');
+    }
+
+    return $plain;
 }
 
 function cps_setup_database(): void
@@ -171,7 +341,9 @@ function cps_setup_database(): void
         $pdo->exec($statement);
     }
 
+    cps_migrate_schema($pdo);
     cps_seed_demo_data($pdo);
+    cps_migrate_uploaded_videos($pdo);
 }
 
 function cps_schema_statements(): array
@@ -180,11 +352,13 @@ function cps_schema_statements(): array
         "CREATE TABLE IF NOT EXISTS users (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             email VARCHAR(254) NOT NULL UNIQUE,
+            email_lookup CHAR(64) NULL UNIQUE,
+            email_cipher TEXT NULL,
             password_hash VARCHAR(255) NOT NULL,
-            first_name VARCHAR(150) NOT NULL DEFAULT '',
-            last_name VARCHAR(150) NOT NULL DEFAULT '',
+            first_name TEXT NOT NULL,
+            last_name TEXT NOT NULL,
             role ENUM('student','teacher') NOT NULL DEFAULT 'student',
-            avatar_url VARCHAR(500) NOT NULL DEFAULT '',
+            avatar_url TEXT NULL,
             is_active TINYINT(1) NOT NULL DEFAULT 1,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -193,7 +367,16 @@ function cps_schema_statements(): array
             token CHAR(64) PRIMARY KEY,
             user_id BIGINT UNSIGNED NOT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            expires_at TIMESTAMP NULL DEFAULT NULL,
             CONSTRAINT fk_auth_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS login_attempts (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            email_lookup CHAR(64) NOT NULL,
+            ip_lookup CHAR(64) NOT NULL,
+            successful TINYINT(1) NOT NULL DEFAULT 0,
+            attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_login_attempts_window (email_lookup, ip_lookup, successful, attempted_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS categories (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -293,7 +476,7 @@ function cps_schema_statements(): array
             student_id BIGINT UNSIGNED NOT NULL,
             course_id BIGINT UNSIGNED NULL,
             assigned_to_id BIGINT UNSIGNED NULL,
-            subject VARCHAR(180) NOT NULL,
+            subject TEXT NOT NULL,
             status ENUM('open','in_progress','answered','resolved') NOT NULL DEFAULT 'open',
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -314,6 +497,103 @@ function cps_schema_statements(): array
     ];
 }
 
+function cps_column_exists(PDO $pdo, string $table, string $column): bool
+{
+    $row = cps_fetch_one($pdo, 'SELECT COUNT(*) total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $column]);
+    return (int)($row['total'] ?? 0) > 0;
+}
+
+function cps_index_exists(PDO $pdo, string $table, string $index): bool
+{
+    $row = cps_fetch_one($pdo, 'SELECT COUNT(*) total FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table, $index]);
+    return (int)($row['total'] ?? 0) > 0;
+}
+
+function cps_migrate_schema(PDO $pdo): void
+{
+    if (!cps_column_exists($pdo, 'users', 'email_lookup')) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN email_lookup CHAR(64) NULL AFTER email');
+    }
+
+    if (!cps_column_exists($pdo, 'users', 'email_cipher')) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN email_cipher TEXT NULL AFTER email_lookup');
+    }
+
+    $pdo->exec('ALTER TABLE users MODIFY first_name TEXT NOT NULL');
+    $pdo->exec('ALTER TABLE users MODIFY last_name TEXT NOT NULL');
+    $pdo->exec('ALTER TABLE users MODIFY avatar_url TEXT NULL');
+    $pdo->exec('ALTER TABLE support_tickets MODIFY subject TEXT NOT NULL');
+
+    if (!cps_column_exists($pdo, 'auth_tokens', 'expires_at')) {
+        $pdo->exec('ALTER TABLE auth_tokens ADD COLUMN expires_at TIMESTAMP NULL DEFAULT NULL AFTER created_at');
+    }
+
+    if (!cps_index_exists($pdo, 'users', 'email_lookup')) {
+        $pdo->exec('CREATE UNIQUE INDEX email_lookup ON users (email_lookup)');
+    }
+
+    cps_encrypt_existing_users($pdo);
+    cps_encrypt_existing_content($pdo);
+}
+
+function cps_encrypt_existing_users(PDO $pdo): void
+{
+    $users = cps_fetch_all($pdo, 'SELECT id, email, email_lookup, email_cipher, first_name, last_name, avatar_url FROM users');
+
+    foreach ($users as $user) {
+        $email = cps_decrypt_string($user['email_cipher'] ?? '');
+
+        if ($email === '' && !str_ends_with((string)$user['email'], '@encrypted.local')) {
+            $email = (string)$user['email'];
+        }
+
+        if ($email === '') {
+            continue;
+        }
+
+        $emailData = cps_email_storage($email);
+        $pdo->prepare('UPDATE users SET email = ?, email_lookup = ?, email_cipher = ?, first_name = ?, last_name = ?, avatar_url = ? WHERE id = ?')
+            ->execute([
+                $emailData['stored'],
+                $emailData['lookup'],
+                $emailData['cipher'],
+                cps_encrypt_string($user['first_name'] ?? ''),
+                cps_encrypt_string($user['last_name'] ?? ''),
+                cps_encrypt_string($user['avatar_url'] ?? ''),
+                $user['id'],
+            ]);
+    }
+}
+
+function cps_encrypt_existing_content(PDO $pdo): void
+{
+    foreach (cps_fetch_all($pdo, 'SELECT id, description, caption_pt_text, caption_en_text, caption_es_text FROM lessons') as $lesson) {
+        $pdo->prepare('UPDATE lessons SET description = ?, caption_pt_text = ?, caption_en_text = ?, caption_es_text = ? WHERE id = ?')
+            ->execute([
+                cps_encrypt_string($lesson['description'] ?? ''),
+                cps_encrypt_string($lesson['caption_pt_text'] ?? ''),
+                cps_encrypt_string($lesson['caption_en_text'] ?? ''),
+                cps_encrypt_string($lesson['caption_es_text'] ?? ''),
+                $lesson['id'],
+            ]);
+    }
+
+    foreach (cps_fetch_all($pdo, 'SELECT id, feedback FROM assessments') as $assessment) {
+        $pdo->prepare('UPDATE assessments SET feedback = ? WHERE id = ?')
+            ->execute([cps_encrypt_string($assessment['feedback'] ?? ''), $assessment['id']]);
+    }
+
+    foreach (cps_fetch_all($pdo, 'SELECT id, subject FROM support_tickets') as $ticket) {
+        $pdo->prepare('UPDATE support_tickets SET subject = ? WHERE id = ?')
+            ->execute([cps_encrypt_string($ticket['subject'] ?? ''), $ticket['id']]);
+    }
+
+    foreach (cps_fetch_all($pdo, 'SELECT id, content FROM support_messages') as $message) {
+        $pdo->prepare('UPDATE support_messages SET content = ? WHERE id = ?')
+            ->execute([cps_encrypt_string($message['content'] ?? ''), $message['id']]);
+    }
+}
+
 function cps_seed_demo_data(PDO $pdo): void
 {
     $teacherPassword = cps_env('SEED_TEACHER_PASSWORD', 'etec2026') ?? 'etec2026';
@@ -322,8 +602,8 @@ function cps_seed_demo_data(PDO $pdo): void
     cps_upsert_user($pdo, 'professor.cps@etec.sp.gov.br', $teacherPassword, 'Marina', 'CPS', 'teacher');
     cps_upsert_user($pdo, 'aluno.cps@etec.sp.gov.br', $studentPassword, 'Ana', 'Silva', 'student');
 
-    $teacher = cps_fetch_one($pdo, 'SELECT * FROM users WHERE email = ?', ['professor.cps@etec.sp.gov.br']);
-    $student = cps_fetch_one($pdo, 'SELECT * FROM users WHERE email = ?', ['aluno.cps@etec.sp.gov.br']);
+    $teacher = cps_user_by_email($pdo, 'professor.cps@etec.sp.gov.br');
+    $student = cps_user_by_email($pdo, 'aluno.cps@etec.sp.gov.br');
 
     $categories = [
         'front-end' => ['Front-end', 'Interfaces web, responsividade e experiencia do usuario.'],
@@ -373,8 +653,23 @@ function cps_seed_courses(): array
 function cps_upsert_user(PDO $pdo, string $email, string $password, string $firstName, string $lastName, string $role): void
 {
     $hash = password_hash($password, PASSWORD_DEFAULT);
-    $pdo->prepare('INSERT INTO users (email, password_hash, first_name, last_name, role, is_active) VALUES (?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), first_name = VALUES(first_name), last_name = VALUES(last_name), role = VALUES(role), is_active = 1')
-        ->execute([$email, $hash, $firstName, $lastName, $role]);
+    $emailData = cps_email_storage($email);
+    $pdo->prepare('INSERT INTO users (email, email_lookup, email_cipher, password_hash, first_name, last_name, role, avatar_url, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE email_cipher = VALUES(email_cipher), password_hash = VALUES(password_hash), first_name = VALUES(first_name), last_name = VALUES(last_name), role = VALUES(role), is_active = 1')
+        ->execute([
+            $emailData['stored'],
+            $emailData['lookup'],
+            $emailData['cipher'],
+            $hash,
+            cps_encrypt_string($firstName),
+            cps_encrypt_string($lastName),
+            $role,
+            cps_encrypt_string(''),
+        ]);
+}
+
+function cps_user_by_email(PDO $pdo, string $email): ?array
+{
+    return cps_fetch_one($pdo, 'SELECT * FROM users WHERE email_lookup = ? AND is_active = 1', [cps_lookup_hash($email)]);
 }
 
 function cps_fetch_one(PDO $pdo, string $sql, array $params = []): ?array
@@ -415,9 +710,9 @@ function cps_run_api(): void
     try {
         cps_dispatch($pdo, $method, $segments);
     } catch (PDOException $error) {
-        cps_error('Erro de banco de dados: ' . $error->getMessage(), 500);
+        cps_internal_error($error);
     } catch (Throwable $error) {
-        cps_error($error->getMessage(), 500);
+        cps_internal_error($error);
     }
 }
 
@@ -451,16 +746,21 @@ function cps_auth_routes(PDO $pdo, string $method, array $segments): void
         $payload = cps_json_input();
         $email = strtolower(trim((string)($payload['email'] ?? '')));
         $password = (string)($payload['password'] ?? '');
-        $user = cps_fetch_one($pdo, 'SELECT * FROM users WHERE email = ? AND is_active = 1', [$email]);
+
+        cps_assert_login_allowed($pdo, $email);
+        $user = cps_user_by_email($pdo, $email);
 
         if (!$user || !password_verify($password, $user['password_hash'])) {
+            cps_record_login_attempt($pdo, $email, false);
             cps_send_json(['non_field_errors' => ['E-mail ou senha invalidos.']], 400);
         }
 
         $token = bin2hex(random_bytes(32));
+        $expiresAt = date('Y-m-d H:i:s', time() + (int)cps_env('AUTH_TOKEN_TTL_SECONDS', '28800'));
         $pdo->prepare('DELETE FROM auth_tokens WHERE user_id = ?')->execute([$user['id']]);
-        $pdo->prepare('INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)')->execute([$token, $user['id']]);
-        cps_send_json(['token' => $token, 'user' => cps_user($user)]);
+        $pdo->prepare('INSERT INTO auth_tokens (token, user_id, expires_at) VALUES (?, ?, ?)')->execute([$token, $user['id'], $expiresAt]);
+        cps_record_login_attempt($pdo, $email, true);
+        cps_send_json(['token' => $token, 'expires_at' => cps_iso($expiresAt), 'user' => cps_user($user)]);
     }
 
     if ($method === 'POST' && $action === 'logout') {
@@ -479,7 +779,12 @@ function cps_auth_routes(PDO $pdo, string $method, array $segments): void
         if ($method === 'PATCH') {
             $payload = cps_json_input();
             $pdo->prepare('UPDATE users SET first_name = COALESCE(?, first_name), last_name = COALESCE(?, last_name), avatar_url = COALESCE(?, avatar_url) WHERE id = ?')
-                ->execute([$payload['first_name'] ?? null, $payload['last_name'] ?? null, $payload['avatar_url'] ?? null, $auth['user']['id']]);
+                ->execute([
+                    array_key_exists('first_name', $payload) ? cps_encrypt_string((string)$payload['first_name']) : null,
+                    array_key_exists('last_name', $payload) ? cps_encrypt_string((string)$payload['last_name']) : null,
+                    array_key_exists('avatar_url', $payload) ? cps_encrypt_string((string)$payload['avatar_url']) : null,
+                    $auth['user']['id'],
+                ]);
             cps_send_json(cps_user(cps_fetch_one($pdo, 'SELECT * FROM users WHERE id = ?', [$auth['user']['id']])));
         }
     }
@@ -515,7 +820,7 @@ function cps_course_routes(PDO $pdo, string $method, array $segments): void
 {
     if ($method === 'GET' && count($segments) === 0) {
         $auth = cps_optional_user($pdo);
-        $courses = cps_fetch_all($pdo, 'SELECT c.*, cat.name category_name, cat.slug category_slug, cat.description category_description, u.email instructor_email, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.published = 1 ORDER BY c.title');
+        $courses = cps_fetch_all($pdo, 'SELECT c.*, cat.name category_name, cat.slug category_slug, cat.description category_description, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.published = 1 ORDER BY c.title');
         cps_send_json(['results' => array_map(fn($row) => cps_course_list($pdo, $row, $auth['user'] ?? null), $courses)]);
     }
 
@@ -580,6 +885,10 @@ function cps_lesson_routes(PDO $pdo, string $method, array $segments): void
         cps_error('Aula nao encontrada.', 404);
     }
 
+    if (($segments[1] ?? '') === 'video' && $method === 'GET') {
+        cps_stream_lesson_video($pdo, $id);
+    }
+
     if (($segments[1] ?? '') === 'progress' && in_array($method, ['PUT', 'PATCH'], true)) {
         cps_update_progress($pdo, $id);
     }
@@ -595,7 +904,7 @@ function cps_lesson_routes(PDO $pdo, string $method, array $segments): void
             cps_error('Aula nao encontrada.', 404);
         }
 
-        $caption = $lesson[$column] ?: 'Legenda automatica indisponivel no backend PHP local.';
+        $caption = cps_decrypt_string($lesson[$column] ?? '') ?: 'Legenda automatica indisponivel no backend PHP local.';
         cps_send_json(['language' => $language, 'caption_text' => $caption, 'lesson' => cps_lesson($lesson)]);
     }
 
@@ -661,9 +970,9 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
         }
 
         $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO support_tickets (student_id, course_id, subject) VALUES (?, ?, ?)')->execute([$auth['user']['id'], $courseId ?: null, $subject]);
+        $pdo->prepare('INSERT INTO support_tickets (student_id, course_id, subject) VALUES (?, ?, ?)')->execute([$auth['user']['id'], $courseId ?: null, cps_encrypt_string($subject)]);
         $ticketId = (int)$pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$ticketId, $auth['user']['id'], $content]);
+        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$ticketId, $auth['user']['id'], cps_encrypt_string($content)]);
         $pdo->commit();
         cps_send_json(cps_support_ticket($pdo, $ticketId), 201);
     }
@@ -685,6 +994,10 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
             cps_error('Chamado nao encontrado.', 404);
         }
 
+        if (!cps_can_access_ticket($pdo, $ticket, $auth['user'])) {
+            cps_error('Voce nao tem acesso a este chamado.', 403);
+        }
+
         $pdo->beginTransaction();
 
         if ($auth['user']['role'] === 'teacher') {
@@ -693,7 +1006,7 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
             $pdo->prepare("UPDATE support_tickets SET status = 'open' WHERE id = ?")->execute([$id]);
         }
 
-        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$id, $auth['user']['id'], $content]);
+        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$id, $auth['user']['id'], cps_encrypt_string($content)]);
         $messageId = (int)$pdo->lastInsertId();
         $pdo->commit();
         cps_send_json(cps_support_message($pdo, $messageId), 201);
@@ -709,18 +1022,110 @@ function cps_assessment_routes(PDO $pdo, string $method): void
     if ($method === 'GET') {
         $where = $auth['user']['role'] === 'teacher' ? 'a.teacher_id = ?' : 'a.student_id = ?';
         $rows = cps_fetch_all($pdo, 'SELECT a.* FROM assessments a WHERE ' . $where . ' ORDER BY a.updated_at DESC', [$auth['user']['id']]);
-        cps_send_json(['results' => $rows]);
+        cps_send_json(['results' => array_map(fn($row) => cps_assessment($row), $rows)]);
     }
 
     if ($method === 'POST') {
         $teacher = cps_require_role($pdo, 'teacher');
         $payload = cps_json_input();
+        $courseId = (int)($payload['course'] ?? 0);
+        $studentId = (int)($payload['student'] ?? 0);
+
+        if (!cps_teacher_owns_course($pdo, $teacher['user'], $courseId)) {
+            cps_error('Curso nao encontrado para este professor.', 404);
+        }
+
+        if (!cps_student_enrolled($pdo, $studentId, $courseId)) {
+            cps_error('Aluno nao esta matriculado neste curso.', 403);
+        }
+
+        $score = max(0, min(10, (float)($payload['score'] ?? 0)));
         $pdo->prepare('INSERT INTO assessments (course_id, student_id, teacher_id, score, feedback) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE teacher_id = VALUES(teacher_id), score = VALUES(score), feedback = VALUES(feedback)')
-            ->execute([(int)$payload['course'], (int)$payload['student'], $teacher['user']['id'], (float)$payload['score'], (string)($payload['feedback'] ?? '')]);
+            ->execute([$courseId, $studentId, $teacher['user']['id'], $score, cps_encrypt_string((string)($payload['feedback'] ?? ''))]);
         cps_send_json(['detail' => 'Avaliacao salva.'], 201);
     }
 
     cps_error('Metodo de avaliacao nao permitido.', 405);
+}
+
+function cps_student_enrolled(PDO $pdo, int $studentId, int $courseId): bool
+{
+    if ($studentId <= 0 || $courseId <= 0) {
+        return false;
+    }
+
+    return cps_fetch_one($pdo, 'SELECT id FROM course_enrollments WHERE student_id = ? AND course_id = ?', [$studentId, $courseId]) !== null;
+}
+
+function cps_teacher_owns_course(PDO $pdo, array $teacher, int $courseId): bool
+{
+    if ($courseId <= 0) {
+        return false;
+    }
+
+    return cps_fetch_one($pdo, 'SELECT id FROM courses WHERE id = ? AND instructor_id = ?', [$courseId, $teacher['id']]) !== null;
+}
+
+function cps_can_access_ticket(PDO $pdo, array $ticket, array $user): bool
+{
+    if ($user['role'] === 'student') {
+        return (int)$ticket['student_id'] === (int)$user['id'];
+    }
+
+    if ($user['role'] !== 'teacher') {
+        return false;
+    }
+
+    if ((int)($ticket['assigned_to_id'] ?? 0) === (int)$user['id']) {
+        return true;
+    }
+
+    if (empty($ticket['course_id'])) {
+        return true;
+    }
+
+    return cps_teacher_owns_course($pdo, $user, (int)$ticket['course_id']);
+}
+
+function cps_assessment(array $row): array
+{
+    return [
+        'id' => (int)$row['id'],
+        'course_id' => (int)$row['course_id'],
+        'student_id' => (int)$row['student_id'],
+        'teacher_id' => (int)$row['teacher_id'],
+        'score' => (float)$row['score'],
+        'feedback' => cps_decrypt_string($row['feedback'] ?? ''),
+        'created_at' => cps_iso($row['created_at'] ?? null),
+        'updated_at' => cps_iso($row['updated_at'] ?? null),
+    ];
+}
+
+function cps_client_ip(): string
+{
+    return $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
+}
+
+function cps_assert_login_allowed(PDO $pdo, string $email): void
+{
+    $windowSeconds = (int)cps_env('LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900');
+    $maxAttempts = (int)cps_env('LOGIN_RATE_LIMIT_MAX_ATTEMPTS', '5');
+    $row = cps_fetch_one(
+        $pdo,
+        'SELECT COUNT(*) total FROM login_attempts WHERE email_lookup = ? AND ip_lookup = ? AND successful = 0 AND attempted_at >= DATE_SUB(NOW(), INTERVAL ? SECOND)',
+        [cps_lookup_hash($email), cps_lookup_hash(cps_client_ip()), $windowSeconds]
+    );
+
+    if ((int)($row['total'] ?? 0) >= $maxAttempts) {
+        cps_error('Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.', 429);
+    }
+}
+
+function cps_record_login_attempt(PDO $pdo, string $email, bool $successful): void
+{
+    $pdo->prepare('INSERT INTO login_attempts (email_lookup, ip_lookup, successful) VALUES (?, ?, ?)')
+        ->execute([cps_lookup_hash($email), cps_lookup_hash(cps_client_ip()), $successful ? 1 : 0]);
+    $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 1 DAY)');
 }
 
 function cps_require_user(PDO $pdo): array
@@ -754,7 +1159,7 @@ function cps_optional_user(PDO $pdo): ?array
     }
 
     $token = strtolower($matches[1]);
-    $row = cps_fetch_one($pdo, 'SELECT u.*, t.token FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND u.is_active = 1', [$token]);
+    $row = cps_fetch_one($pdo, 'SELECT u.*, t.token FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.expires_at > NOW() AND u.is_active = 1', [$token]);
 
     if (!$row) {
         return null;
@@ -765,14 +1170,19 @@ function cps_optional_user(PDO $pdo): ?array
 
 function cps_user(array $row): array
 {
+    $email = cps_decrypt_string($row['email_cipher'] ?? '') ?: (str_ends_with((string)$row['email'], '@encrypted.local') ? '' : (string)$row['email']);
+    $firstName = cps_decrypt_string($row['first_name'] ?? '');
+    $lastName = cps_decrypt_string($row['last_name'] ?? '');
+    $avatarUrl = cps_decrypt_string($row['avatar_url'] ?? '');
+
     return [
         'id' => (int)$row['id'],
-        'email' => $row['email'],
-        'first_name' => $row['first_name'],
-        'last_name' => $row['last_name'],
-        'full_name' => trim($row['first_name'] . ' ' . $row['last_name']) ?: $row['email'],
+        'email' => $email,
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'full_name' => trim($firstName . ' ' . $lastName) ?: $email,
         'role' => $row['role'],
-        'avatar_url' => $row['avatar_url'] ?? '',
+        'avatar_url' => $avatarUrl,
         'date_joined' => cps_iso($row['created_at'] ?? null),
     ];
 }
@@ -783,13 +1193,18 @@ function cps_public_user(?array $row, string $prefix = ''): ?array
         return null;
     }
 
+    $email = cps_decrypt_string($row[$prefix . 'email_cipher'] ?? '') ?: (str_ends_with((string)($row[$prefix . 'email'] ?? ''), '@encrypted.local') ? '' : (string)($row[$prefix . 'email'] ?? ''));
+    $firstName = cps_decrypt_string($row[$prefix . 'first_name'] ?? '');
+    $lastName = cps_decrypt_string($row[$prefix . 'last_name'] ?? '');
+    $avatarUrl = cps_decrypt_string($row[$prefix . 'avatar_url'] ?? '');
+
     return [
         'id' => (int)$row[$prefix . 'id'],
-        'first_name' => $row[$prefix . 'first_name'] ?? '',
-        'last_name' => $row[$prefix . 'last_name'] ?? '',
-        'full_name' => trim(($row[$prefix . 'first_name'] ?? '') . ' ' . ($row[$prefix . 'last_name'] ?? '')) ?: ($row[$prefix . 'email'] ?? ''),
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'full_name' => trim($firstName . ' ' . $lastName) ?: $email,
         'role' => $row[$prefix . 'role'] ?? '',
-        'avatar_url' => $row[$prefix . 'avatar_url'] ?? '',
+        'avatar_url' => $avatarUrl,
     ];
 }
 
@@ -800,7 +1215,7 @@ function cps_category(array $row): array
 
 function cps_course_by_slug(PDO $pdo, string $slug): ?array
 {
-    return cps_fetch_one($pdo, 'SELECT c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.slug = ? AND c.published = 1', [$slug]);
+    return cps_fetch_one($pdo, 'SELECT c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.slug = ? AND c.published = 1', [$slug]);
 }
 
 function cps_course_list(PDO $pdo, array $row, ?array $user = null): array
@@ -838,7 +1253,7 @@ function cps_course_detail(PDO $pdo, array $row, ?array $user = null): array
 
 function cps_enrollments(PDO $pdo, int $studentId): array
 {
-    $rows = cps_fetch_all($pdo, 'SELECT e.*, c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM course_enrollments e JOIN courses c ON c.id = e.course_id JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE e.student_id = ? ORDER BY c.title', [$studentId]);
+    $rows = cps_fetch_all($pdo, 'SELECT e.*, c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM course_enrollments e JOIN courses c ON c.id = e.course_id JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE e.student_id = ? ORDER BY c.title', [$studentId]);
     return array_map(fn($row) => cps_enrollment($pdo, $row), $rows);
 }
 
@@ -863,7 +1278,7 @@ function cps_enrollment(PDO $pdo, array $row): array
 
 function cps_course_by_id(PDO $pdo, int $id): ?array
 {
-    return cps_fetch_one($pdo, 'SELECT c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.id = ?', [$id]);
+    return cps_fetch_one($pdo, 'SELECT c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.id = ?', [$id]);
 }
 
 function cps_course_progress(PDO $pdo, int $studentId, int $courseId): int
@@ -886,23 +1301,24 @@ function cps_course_progress(PDO $pdo, int $studentId, int $courseId): int
 
 function cps_lesson_select_sql(): string
 {
-    return 'SELECT l.*, m.title topic, c.slug course_slug, c.title course_title, u.id created_by_id, u.email created_by_email, u.first_name created_by_first_name, u.last_name created_by_last_name, u.role created_by_role, u.avatar_url created_by_avatar_url FROM lessons l JOIN course_modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id LEFT JOIN users u ON u.id = l.created_by_id';
+    return 'SELECT l.*, m.title topic, c.slug course_slug, c.title course_title, u.id created_by_id, u.email created_by_email, u.email_cipher created_by_email_cipher, u.first_name created_by_first_name, u.last_name created_by_last_name, u.role created_by_role, u.avatar_url created_by_avatar_url FROM lessons l JOIN course_modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id LEFT JOIN users u ON u.id = l.created_by_id';
 }
 
 function cps_lesson(array $row): array
 {
     $filePath = $row['video_file_path'] ?? '';
+    $lessonId = (int)$row['id'];
     return [
-        'id' => (int)$row['id'],
+        'id' => $lessonId,
         'title' => $row['title'],
-        'description' => $row['description'] ?? '',
+        'description' => cps_decrypt_string($row['description'] ?? ''),
         'created_by' => cps_public_user($row, 'created_by_'),
         'video_url' => $row['video_url'] ?? '',
-        'video_file' => $filePath,
-        'video_source_url' => $filePath !== '' ? '/uploads/lessons/videos/' . basename($filePath) : ($row['video_url'] ?? ''),
-        'caption_pt_text' => $row['caption_pt_text'] ?? '',
-        'caption_en_text' => $row['caption_en_text'] ?? '',
-        'caption_es_text' => $row['caption_es_text'] ?? '',
+        'video_file' => $filePath !== '' ? 'protected' : '',
+        'video_source_url' => $filePath !== '' ? cps_backend_public_url() . '/api/v1/learning/lessons/' . $lessonId . '/video/' : ($row['video_url'] ?? ''),
+        'caption_pt_text' => cps_decrypt_string($row['caption_pt_text'] ?? ''),
+        'caption_en_text' => cps_decrypt_string($row['caption_en_text'] ?? ''),
+        'caption_es_text' => cps_decrypt_string($row['caption_es_text'] ?? ''),
         'course_slug' => $row['course_slug'],
         'course_title' => $row['course_title'],
         'topic' => $row['topic'],
@@ -912,6 +1328,52 @@ function cps_lesson(array $row): array
         'created_at' => cps_iso($row['created_at']),
         'updated_at' => cps_iso($row['updated_at']),
     ];
+}
+
+function cps_lesson_access_row(PDO $pdo, int $lessonId): ?array
+{
+    return cps_fetch_one($pdo, 'SELECT l.*, m.course_id, c.instructor_id FROM lessons l JOIN course_modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id WHERE l.id = ?', [$lessonId]);
+}
+
+function cps_user_can_access_lesson(PDO $pdo, array $user, array $lesson): bool
+{
+    if ($user['role'] === 'teacher') {
+        return (int)($lesson['created_by_id'] ?? 0) === (int)$user['id'] || (int)($lesson['instructor_id'] ?? 0) === (int)$user['id'];
+    }
+
+    if ($user['role'] === 'student') {
+        return cps_student_enrolled($pdo, (int)$user['id'], (int)$lesson['course_id']);
+    }
+
+    return false;
+}
+
+function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
+{
+    $auth = cps_require_user($pdo);
+    $lesson = cps_lesson_access_row($pdo, $lessonId);
+
+    if (!$lesson || ($lesson['video_file_path'] ?? '') === '') {
+        cps_error('Video nao encontrado.', 404);
+    }
+
+    if (!cps_user_can_access_lesson($pdo, $auth['user'], $lesson)) {
+        cps_error('Voce nao tem acesso a este video.', 403);
+    }
+
+    $path = cps_storage_path((string)$lesson['video_file_path']);
+
+    if (!is_file($path)) {
+        cps_error('Arquivo de video nao encontrado.', 404);
+    }
+
+    $plain = cps_decrypt_file($path);
+    header('Content-Type: ' . cps_mime_from_video_path($path));
+    header('Content-Length: ' . strlen($plain));
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo $plain;
+    exit;
 }
 
 function cps_create_lesson(PDO $pdo, array $teacher): void
@@ -936,13 +1398,29 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
     $videoFilePath = cps_save_video_upload();
     $videoUrl = trim((string)($_POST['video_url'] ?? ''));
 
+    if ($videoUrl !== '' && !cps_env_bool('ALLOW_EXTERNAL_VIDEO_URLS', false)) {
+        cps_error('Por seguranca, envie o arquivo de video para criptografia. URLs externas estao desativadas.');
+    }
+
     if ($videoUrl === '' && $videoFilePath === '') {
         cps_error('Informe uma URL ou envie um arquivo de video.');
     }
 
     $position = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM lessons WHERE module_id = ?', [$module['id']])['next_position'];
     $pdo->prepare('INSERT INTO lessons (module_id, created_by_id, title, description, video_url, video_file_path, caption_pt_text, caption_en_text, caption_es_text, position, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$module['id'], $teacher['id'], $title, (string)($_POST['description'] ?? ''), $videoUrl, $videoFilePath, (string)($_POST['caption_pt_text'] ?? ''), (string)($_POST['caption_en_text'] ?? ''), (string)($_POST['caption_es_text'] ?? ''), $position, ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0]);
+        ->execute([
+            $module['id'],
+            $teacher['id'],
+            $title,
+            cps_encrypt_string((string)($_POST['description'] ?? '')),
+            $videoUrl,
+            $videoFilePath,
+            cps_encrypt_string((string)($_POST['caption_pt_text'] ?? '')),
+            cps_encrypt_string((string)($_POST['caption_en_text'] ?? '')),
+            cps_encrypt_string((string)($_POST['caption_es_text'] ?? '')),
+            $position,
+            ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0,
+        ]);
     $lesson = cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$pdo->lastInsertId()]);
     cps_send_json(cps_lesson($lesson), 201);
 }
@@ -957,26 +1435,69 @@ function cps_save_video_upload(): string
         cps_error('Nao foi possivel receber o video.');
     }
 
+    $maxBytes = (int)cps_env('MAX_VIDEO_UPLOAD_BYTES', '209715200');
+
+    if ((int)($_FILES['video_file']['size'] ?? 0) > $maxBytes) {
+        cps_error('Video acima do limite permitido.');
+    }
+
     $extension = strtolower(pathinfo($_FILES['video_file']['name'] ?? '', PATHINFO_EXTENSION));
 
     if (!in_array($extension, ['mp4', 'm4v', 'mov', 'webm'], true)) {
         cps_error('Envie um video em MP4, M4V, MOV ou WEBM.');
     }
 
-    $dir = CPS_PUBLIC_DIR . '/uploads/lessons/videos';
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($_FILES['video_file']['tmp_name']) ?: '';
+
+    if ($mime !== '' && !in_array($mime, ['video/mp4', 'video/quicktime', 'video/webm', 'application/octet-stream'], true)) {
+        cps_error('Tipo de arquivo de video nao permitido.');
+    }
+
+    $relativeDir = 'private/videos';
+    $dir = cps_storage_path($relativeDir);
 
     if (!is_dir($dir)) {
         mkdir($dir, 0775, true);
     }
 
-    $filename = bin2hex(random_bytes(12)) . '.' . $extension;
+    $filename = bin2hex(random_bytes(16)) . '.' . $extension . '.enc';
     $target = $dir . '/' . $filename;
 
-    if (!move_uploaded_file($_FILES['video_file']['tmp_name'], $target)) {
+    try {
+        cps_encrypt_file($_FILES['video_file']['tmp_name'], $target);
+    } catch (Throwable $error) {
+        error_log('[CPS Academy] Video upload encryption failed: ' . $error->getMessage());
         cps_error('Nao foi possivel salvar o video.');
     }
 
-    return 'uploads/lessons/videos/' . $filename;
+    return $relativeDir . '/' . $filename;
+}
+
+function cps_migrate_uploaded_videos(PDO $pdo): void
+{
+    $lessons = cps_fetch_all($pdo, "SELECT id, video_file_path FROM lessons WHERE video_file_path <> '' AND video_file_path NOT LIKE 'private/%'");
+
+    foreach ($lessons as $lesson) {
+        $oldRelative = (string)$lesson['video_file_path'];
+        $oldPath = CPS_PUBLIC_DIR . '/' . str_replace('\\', '/', $oldRelative);
+
+        if (!is_file($oldPath)) {
+            continue;
+        }
+
+        $extension = strtolower(pathinfo($oldPath, PATHINFO_EXTENSION)) ?: 'mp4';
+        $newRelative = 'private/videos/' . bin2hex(random_bytes(16)) . '.' . $extension . '.enc';
+        $newPath = cps_storage_path($newRelative);
+        $newDir = dirname($newPath);
+
+        if (!is_dir($newDir)) {
+            mkdir($newDir, 0775, true);
+        }
+
+        cps_encrypt_file($oldPath, $newPath);
+        $pdo->prepare('UPDATE lessons SET video_file_path = ? WHERE id = ?')->execute([$newRelative, $lesson['id']]);
+        @unlink($oldPath);
+    }
 }
 
 function cps_update_lesson(PDO $pdo, int $id, array $teacher): void
@@ -989,7 +1510,12 @@ function cps_update_lesson(PDO $pdo, int $id, array $teacher): void
 
     $payload = cps_json_input();
     $pdo->prepare('UPDATE lessons SET caption_pt_text = COALESCE(?, caption_pt_text), caption_en_text = COALESCE(?, caption_en_text), caption_es_text = COALESCE(?, caption_es_text) WHERE id = ?')
-        ->execute([$payload['caption_pt_text'] ?? null, $payload['caption_en_text'] ?? null, $payload['caption_es_text'] ?? null, $id]);
+        ->execute([
+            array_key_exists('caption_pt_text', $payload) ? cps_encrypt_string((string)$payload['caption_pt_text']) : null,
+            array_key_exists('caption_en_text', $payload) ? cps_encrypt_string((string)$payload['caption_en_text']) : null,
+            array_key_exists('caption_es_text', $payload) ? cps_encrypt_string((string)$payload['caption_es_text']) : null,
+            $id,
+        ]);
     cps_send_json(cps_lesson(cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$id])));
 }
 
@@ -1037,15 +1563,15 @@ function cps_support_ticket_row(PDO $pdo, int $id): ?array
 
 function cps_support_ticket(PDO $pdo, int $id): array
 {
-    $ticket = cps_fetch_one($pdo, 'SELECT st.*, s.email student_email, s.first_name student_first_name, s.last_name student_last_name, s.role student_role, s.avatar_url student_avatar_url, a.email assigned_email, a.first_name assigned_first_name, a.last_name assigned_last_name, a.role assigned_role, a.avatar_url assigned_avatar_url FROM support_tickets st JOIN users s ON s.id = st.student_id LEFT JOIN users a ON a.id = st.assigned_to_id WHERE st.id = ?', [$id]);
+    $ticket = cps_fetch_one($pdo, 'SELECT st.*, s.email student_email, s.email_cipher student_email_cipher, s.first_name student_first_name, s.last_name student_last_name, s.role student_role, s.avatar_url student_avatar_url, a.email assigned_email, a.email_cipher assigned_email_cipher, a.first_name assigned_first_name, a.last_name assigned_last_name, a.role assigned_role, a.avatar_url assigned_avatar_url FROM support_tickets st JOIN users s ON s.id = st.student_id LEFT JOIN users a ON a.id = st.assigned_to_id WHERE st.id = ?', [$id]);
     $course = $ticket['course_id'] ? cps_course_by_id($pdo, (int)$ticket['course_id']) : null;
-    $messages = cps_fetch_all($pdo, 'SELECT sm.*, u.id author_id, u.email author_email, u.first_name author_first_name, u.last_name author_last_name, u.role author_role, u.avatar_url author_avatar_url FROM support_messages sm JOIN users u ON u.id = sm.author_id WHERE sm.ticket_id = ? ORDER BY sm.created_at', [$id]);
+    $messages = cps_fetch_all($pdo, 'SELECT sm.*, u.id author_id, u.email author_email, u.email_cipher author_email_cipher, u.first_name author_first_name, u.last_name author_last_name, u.role author_role, u.avatar_url author_avatar_url FROM support_messages sm JOIN users u ON u.id = sm.author_id WHERE sm.ticket_id = ? ORDER BY sm.created_at', [$id]);
     return [
         'id' => (int)$ticket['id'],
         'student' => cps_public_user($ticket, 'student_'),
         'course' => $course ? cps_course_list($pdo, $course) : null,
         'assigned_to' => cps_public_user($ticket, 'assigned_'),
-        'subject' => $ticket['subject'],
+        'subject' => cps_decrypt_string($ticket['subject'] ?? ''),
         'status' => $ticket['status'],
         'messages' => array_map(fn($message) => cps_support_message_row($message), $messages),
         'created_at' => cps_iso($ticket['created_at']),
@@ -1055,7 +1581,7 @@ function cps_support_ticket(PDO $pdo, int $id): array
 
 function cps_support_message(PDO $pdo, int $id): array
 {
-    $message = cps_fetch_one($pdo, 'SELECT sm.*, u.id author_id, u.email author_email, u.first_name author_first_name, u.last_name author_last_name, u.role author_role, u.avatar_url author_avatar_url FROM support_messages sm JOIN users u ON u.id = sm.author_id WHERE sm.id = ?', [$id]);
+    $message = cps_fetch_one($pdo, 'SELECT sm.*, u.id author_id, u.email author_email, u.email_cipher author_email_cipher, u.first_name author_first_name, u.last_name author_last_name, u.role author_role, u.avatar_url author_avatar_url FROM support_messages sm JOIN users u ON u.id = sm.author_id WHERE sm.id = ?', [$id]);
     return cps_support_message_row($message);
 }
 
@@ -1064,7 +1590,7 @@ function cps_support_message_row(array $message): array
     return [
         'id' => (int)$message['id'],
         'author' => cps_public_user($message, 'author_'),
-        'content' => $message['content'],
+        'content' => cps_decrypt_string($message['content'] ?? ''),
         'created_at' => cps_iso($message['created_at']),
     ];
 }

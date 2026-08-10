@@ -101,6 +101,7 @@
   let activeLessons = [];
   let completedLessons = new Set();
   let selectedLessonIndex = 0;
+  let activeVideoObjectUrl = null;
   const captionLanguages = [
     { code: "pt", label: "Português", shortLabel: "PT" },
     { code: "en", label: "English", shortLabel: "EN" },
@@ -626,6 +627,62 @@
     }
   }
 
+  function readApiToken() {
+    try {
+      return JSON.parse(localStorage.getItem("cpsUserSession") || "{}").apiToken || "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function isProtectedVideoSource(source) {
+    return /\/api\/v1\/learning\/lessons\/\d+\/video\//.test(String(source || ""));
+  }
+
+  async function attachVideoSource(video, source, lesson, warning) {
+    const url = versionedVideoUrl(source, lesson);
+
+    if (!isProtectedVideoSource(url)) {
+      video.src = url;
+      return;
+    }
+
+    const token = readApiToken();
+
+    if (!token) {
+      warning.hidden = false;
+      warning.textContent = "Faca login novamente para carregar este video protegido.";
+      return;
+    }
+
+    try {
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: {
+          Authorization: `Token ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Video protegido indisponivel.");
+      }
+
+      const blob = await response.blob();
+
+      if (activeVideoObjectUrl) {
+        URL.revokeObjectURL(activeVideoObjectUrl);
+      }
+
+      activeVideoObjectUrl = URL.createObjectURL(blob);
+      video.src = activeVideoObjectUrl;
+      video.load();
+      warning.hidden = true;
+    } catch (error) {
+      warning.hidden = false;
+      warning.textContent = "Nao foi possivel carregar o video protegido desta aula.";
+    }
+  }
+
   function iconButton(className, label, icon) {
     const button = document.createElement("button");
     button.type = "button";
@@ -645,7 +702,6 @@
 
     const video = document.createElement("video");
     video.className = "lesson-video-file";
-    video.src = versionedVideoUrl(source, lesson);
     video.preload = "metadata";
     video.playsInline = true;
 
@@ -654,6 +710,8 @@
     warning.hidden = true;
     warning.textContent =
       "Não foi possível exibir a imagem deste vídeo. Envie em MP4 H.264 ou aguarde a conversão do backend.";
+
+    attachVideoSource(video, source, lesson, warning);
 
     const captions = document.createElement("div");
     captions.className = "lesson-video-captions";
@@ -1088,6 +1146,12 @@
     const source = lesson.video_source_url || lesson.video_url || "";
     const completed = isLessonCompleted(lesson);
     player.classList.toggle("has-media", Boolean(source));
+
+    if (activeVideoObjectUrl) {
+      URL.revokeObjectURL(activeVideoObjectUrl);
+      activeVideoObjectUrl = null;
+    }
+
     player.replaceChildren();
 
     if (source) {

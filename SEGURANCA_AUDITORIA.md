@@ -1,0 +1,74 @@
+# Auditoria de seguranca - CPS Academy
+
+Data da auditoria: 2026-08-10
+
+## Nota atual
+
+**78% / 100%**
+
+Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker e dos hardenings aplicados, mas ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+
+## O que foi corrigido
+
+1. O MySQL roda apenas na rede interna do Docker e nao publica porta para o usuario.
+2. O backend e o frontend sobem por Docker Compose com separacao de containers.
+3. O backend passou a exigir `APP_ENCRYPTION_KEY`.
+4. Dados pessoais de usuario passaram a ser criptografados em repouso: e-mail fica criptografado e pesquisavel por HMAC, nome, sobrenome e avatar ficam criptografados.
+5. Textos sensiveis de aulas, legendas, suporte e feedback de avaliacao passaram a ser criptografados antes de ir para o banco.
+6. Uploads de video de professor passaram a ser criptografados com AES-256-GCM.
+7. Videos enviados por upload sairam da pasta publica e passaram para `php/storage/private/videos`.
+8. Videos protegidos passaram a ser servidos por rota autenticada: `/api/v1/learning/lessons/{id}/video/`.
+9. Acesso ao video agora exige aluno matriculado ou professor dono do curso/aula.
+10. URLs externas de video ficam desativadas por padrao, porque videos em YouTube/link externo nao podem ser criptografados pelo backend.
+11. Tokens de login passaram a ter validade configuravel.
+12. Login passou a ter limite de tentativas por e-mail/IP.
+13. Erros internos de banco deixaram de ser exibidos ao usuario.
+14. Chamados de suporte agora validam se o usuario tem acesso antes de responder.
+15. Avaliacoes agora validam professor dono do curso e aluno matriculado.
+16. Headers basicos de seguranca foram adicionados ao backend.
+
+## Riscos ainda existentes
+
+### Alta prioridade
+
+1. **HTTPS ainda nao esta configurado para producao.** Em hospedagem real, todo acesso precisa usar HTTPS para proteger token, login e dados em transito.
+2. **A chave `APP_ENCRYPTION_KEY` de exemplo esta no repositorio para ambiente local.** Em producao, gere outra chave e configure como segredo do provedor, fora do GitHub.
+3. **Token ainda fica no `localStorage`.** Isso funciona no prototipo, mas se houver XSS o token pode ser roubado. Em producao, prefira cookie `HttpOnly`, `Secure` e `SameSite`.
+4. **Nao ha antivirus/varredura de malware para upload de video.** O backend valida extensao/MIME e criptografa, mas nao analisa malware.
+5. **Nao ha backup/rotina de recuperacao do MySQL documentada para producao.** O volume Docker protege dados localmente, mas nao substitui backup.
+
+### Media prioridade
+
+6. **CSP do frontend ainda permite `unsafe-inline`.** Isso facilita manter o prototipo funcionando, mas reduz protecao contra XSS.
+7. **Videos protegidos sao carregados como Blob inteiro no navegador.** Funciona para TCC, mas em producao videos grandes devem usar streaming autenticado ou storage privado com URL assinada.
+8. **Credenciais demo existem por padrao.** Em producao, remova aluno/professor demo ou troque as senhas por segredos fortes.
+9. **Docker Compose usa senhas locais fixas.** Correto para ambiente local, inadequado para producao.
+10. **Nao ha painel administrativo seguro separado.** Professores usam o fluxo atual; administracao real exigiria trilha propria com permissoes mais finas.
+
+### Baixa prioridade
+
+11. **Nao ha log estruturado/auditoria de acoes.** Seria ideal registrar login, upload, exclusao de aula e respostas de suporte.
+12. **Nao ha testes automatizados completos de permissoes.** Existem validacoes manuais e script de auditoria, mas faltam testes end-to-end.
+13. **Nao ha politica LGPD/documento de privacidade.** Para usuarios reais, precisa informar coleta, finalidade, retencao e exclusao de dados.
+
+## Como rodar o tester de seguranca
+
+Na raiz do projeto:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.ps1
+```
+
+O script verifica controles estaticos do repositorio e retorna uma nota de 0 a 100.
+
+## Interpretacao da nota
+
+- **0% a 40%:** prototipo inseguro.
+- **41% a 65%:** prototipo funcional, mas com riscos relevantes.
+- **66% a 80%:** bom para TCC/local, ainda precisa hardening para producao.
+- **81% a 90%:** quase pronto para beta fechado.
+- **91% a 100%:** maturidade alta, exigindo tambem infraestrutura real, monitoramento, backup e testes externos.
+
+## Conclusao
+
+O projeto agora esta bem mais protegido para desenvolvimento local e demonstracao. O usuario comum acessa somente frontend e backend; o banco fica interno no Docker. Dados sensiveis e videos enviados por upload passam a ficar criptografados em repouso. Para producao real, os pontos mais importantes sao HTTPS, segredo de criptografia fora do repositorio, cookie seguro no lugar de `localStorage`, backup do banco e varredura de uploads.

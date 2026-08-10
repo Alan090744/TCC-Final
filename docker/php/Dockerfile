@@ -8,7 +8,7 @@ COPY php /app/php
 COPY docker/php/start.sh /usr/local/bin/cps-start-backend
 
 RUN chmod +x /usr/local/bin/cps-start-backend \
-    && mkdir -p /app/php/public/uploads
+    && mkdir -p /app/php/storage/private/videos
 
 EXPOSE 8020
 

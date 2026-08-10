@@ -79,6 +79,48 @@ docker compose down -v
 docker compose up --build
 ```
 
+## Registro de seguranca: criptografia e auditoria
+
+### Motivo
+
+Foi solicitado que os dados e arquivos dos usuarios, incluindo videos publicados por professores, ficassem protegidos, e que o banco de dados nao ficasse acessivel diretamente ao usuario final. Tambem foi solicitado um tester de seguranca com nota de 0% a 100%.
+
+### O que foi implementado
+
+1. `APP_ENCRYPTION_KEY` foi adicionada como chave obrigatoria de criptografia.
+2. Dados pessoais de usuario passaram a ser criptografados em repouso. O e-mail fica criptografado e pesquisavel por HMAC, sem depender de e-mail puro no banco.
+3. Nome, sobrenome e avatar do usuario passaram a ser gravados criptografados.
+4. Textos sensiveis de aulas, legendas, suporte e feedback de avaliacao passaram a ser criptografados antes de gravar no MySQL.
+5. Videos enviados por upload passaram a ser criptografados com AES-256-GCM.
+6. Uploads de video passaram da pasta publica `php/public/uploads/` para `php/storage/private/videos`.
+7. Videos protegidos passaram a ser servidos por rota autenticada: `/api/v1/learning/lessons/{id}/video/`.
+8. O player do aluno passou a buscar video protegido com token `Authorization` e usar Blob temporario no navegador.
+9. URLs externas de video foram desativadas por padrao, porque o backend nao consegue criptografar conteudo hospedado fora do sistema.
+10. Tokens de login passaram a ter expiracao configuravel.
+11. Login recebeu limite de tentativas por e-mail/IP para reduzir risco de forca bruta.
+12. Erros internos deixaram de mostrar detalhe de banco para o usuario.
+13. Chamados de suporte passaram a validar se o usuario tem permissao antes de responder.
+14. Avaliacoes passaram a validar professor dono do curso e aluno matriculado.
+15. `SEGURANCA_AUDITORIA.md` foi criado com nota, riscos e prioridades.
+16. `scripts/security-audit.ps1` foi criado como tester automatico de controles de seguranca.
+
+### Nota atual
+
+Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **78% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS, segredo de producao fora do repositorio, cookie `HttpOnly`, backup, monitoramento e varredura de malware em uploads.
+
+### Banco visivel para usuario
+
+No Docker Compose, o MySQL nao publica `3306:3306`. Isso significa que o usuario acessa apenas:
+
+- Frontend: `http://127.0.0.1:5520/html/site.html`
+- Backend: `http://127.0.0.1:8020/api/docs/`
+
+O banco fica interno na rede Docker e e acessado apenas pelo backend.
+
+### Risco residual importante
+
+A chave `APP_ENCRYPTION_KEY` local existe no exemplo para facilitar o TCC e permitir que o projeto suba com um comando. Em producao, essa chave deve ser trocada e armazenada como segredo do provedor. Se a chave for perdida, dados criptografados e videos nao poderao ser recuperados.
+
 ## Registro de migracao: backend PHP + MySQL
 
 ### Causa da mudanca

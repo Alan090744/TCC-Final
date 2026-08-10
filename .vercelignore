@@ -6,6 +6,7 @@ backend/.env
 backend/media/
 php/.env
 php/public/uploads/
+php/storage/
 .codex-checks/
 .codex-run/
 .codex-installers/

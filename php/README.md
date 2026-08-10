@@ -12,6 +12,13 @@ docker compose up --build
 
 O Docker sobe MySQL e backend juntos. O backend usa `DB_HOST=mysql` dentro da rede interna dos containers.
 
+## Seguranca
+
+- `APP_ENCRYPTION_KEY` e obrigatoria para criptografar dados sensiveis e videos enviados por upload.
+- Videos de upload ficam em `php/storage/private/videos` e sao servidos por rota autenticada.
+- URLs externas de video ficam desativadas por padrao porque nao podem ser criptografadas pelo backend.
+- Para producao, troque a chave local por um segredo real do provedor.
+
 ## Preparar banco
 
 ```powershell
