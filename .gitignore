@@ -11,6 +11,8 @@ backend/media/
 backend/.venv/
 backend/.env
 backend/db.sqlite3
+php/.env
+php/public/uploads/
 .env
 *.log
 __pycache__/

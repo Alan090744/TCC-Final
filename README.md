@@ -1,27 +1,24 @@
 # CPS Academy
 
-Projeto web da CPS Academy com frontend estatico e backend Django REST.
+Projeto web da CPS Academy com frontend estatico e backend PHP + MySQL.
 
 ## Rodar localmente
 
 Use dois terminais PowerShell.
 
-### 1. Preparar o backend
+### 1. Preparar o backend PHP + MySQL
 
 Na primeira execucao, a partir da raiz do projeto:
 
 ```powershell
-Copy-Item backend\.env.example backend\.env
-py -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-backend\.venv\Scripts\python.exe backend\manage.py migrate
-backend\.venv\Scripts\python.exe backend\manage.py seed_demo_data
+Copy-Item php\.env.example php\.env
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\setup-php-mysql.ps1
 ```
 
 Depois, para subir o backend:
 
 ```powershell
-backend\.venv\Scripts\python.exe backend\manage.py runserver 127.0.0.1:8020
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\start-php-backend.ps1
 ```
 
 Backend:
@@ -46,7 +43,7 @@ http://127.0.0.1:5520/html/site.html
 
 ## Usuarios demo
 
-Depois de rodar `seed_demo_data`, use:
+Depois de rodar `scripts\setup-php-mysql.ps1`, use:
 
 | Perfil | E-mail | Senha |
 | --- | --- | --- |
@@ -55,4 +52,4 @@ Depois de rodar `seed_demo_data`, use:
 
 ## Observacao sobre deploy e Git
 
-Arquivos locais como `backend\.env`, `backend\.venv`, `backend\db.sqlite3`, `tools`, caches e logs nao devem ser enviados ao GitHub. Eles ficam ignorados para evitar vazamento de configuracao, uploads pesados e conflitos como `Path`/`PATH` em ambientes Windows.
+Arquivos locais como `php\.env`, `backend\.env`, `backend\.venv`, `backend\db.sqlite3`, `tools`, uploads, caches e logs nao devem ser enviados ao GitHub. Eles ficam ignorados para evitar vazamento de configuracao, uploads pesados e conflitos como `Path`/`PATH` em ambientes Windows.

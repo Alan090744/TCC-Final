@@ -3,7 +3,6 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $LocalNode = Join-Path $Root "tools\node"
 $LocalNodeExe = Join-Path $LocalNode "node.exe"
-$BackendDir = Join-Path $Root "backend"
 
 function Get-CurrentProcessPath {
     $ProcessPath = [Environment]::GetEnvironmentVariable("Path", "Process")
@@ -122,9 +121,9 @@ $NodeCommand = if (Test-Path -LiteralPath $LocalNodeExe) {
 
 $FrontendCommand = "$NodeCommand scripts\secure-static-server.js"
 
-Start-CpsConsole -Title "CPS Academy API" -WorkingDirectory $BackendDir -Command ".venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020 --noreload"
+Start-CpsConsole -Title "CPS Academy API PHP" -WorkingDirectory $Root -Command "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\start-php-backend.ps1"
 Start-CpsConsole -Title "CPS Academy Site" -WorkingDirectory $Root -Command $FrontendCommand
 
 Write-Host "Projeto iniciando..."
 Write-Host "Frontend: http://127.0.0.1:5520/html/site.html"
-Write-Host "Backend:  http://127.0.0.1:8020/api/v1/"
+Write-Host "Backend PHP/MySQL: http://127.0.0.1:8020/api/docs/"

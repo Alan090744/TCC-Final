@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "backend": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-php-backend.ps1",
+    "setup:db": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-php-mysql.ps1",
     "frontend": "node scripts/secure-static-server.js",
     "check:js": "node --check scripts/secure-static-server.js && node --check js/account.js && node --check js/api.js && node --check js/login.js && node --check js/pagina2.js && node --check js/pagina3.js && node --check js/performance.js && node --check js/professor.js && node --check js/session.js && node --check js/site.js && node --check js/vlibras-accessibility.js"
   },

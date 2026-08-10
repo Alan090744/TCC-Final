@@ -12,24 +12,66 @@ Em termos de produto, ele aponta para tres publicos:
 
 - **Aluno:** entra, escolhe cursos, acompanha progresso, assiste aulas e envia duvidas.
 - **Professor:** publica aulas, responde chamados e avalia estudantes.
-- **Instituicao/administracao:** consegue provisionar dados, controlar usuarios e manter cursos via backend Django/Admin.
+- **Instituicao/administracao:** consegue provisionar dados, controlar usuarios e manter cursos pelo backend PHP/MySQL atual.
 
-Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo visual e sistema funcional. O frontend ainda tem muitos dados estaticos e telas desenhadas manualmente, mas o backend ja existe de verdade, com modelos, API REST, autenticacao, permissoes e testes. Isso deixa o projeto em um estagio intermediario: mais robusto que uma landing page, mas ainda precisando alinhar todo o frontend aos dados reais da API.
+Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo visual e sistema funcional. O frontend ainda tem alguns dados estaticos e telas desenhadas manualmente, mas agora existe um backend PHP/MySQL real para login, cursos, progresso, aulas e suporte. O backend Django anterior fica como legado tecnico do projeto. Isso deixa o projeto em um estagio intermediario: mais robusto que uma landing page, mas ainda precisando alinhar todas as telas aos dados reais da API.
 
 ## Arquitetura geral
 
 - **Frontend estatico:** `index.html`, `html/`, `css/`, `js/`, `assets/`, `videos/`, `vendor/`.
-- **Backend:** Django REST em `backend/`, com apps `accounts`, `learning` e `teaching`.
-- **Execucao local:** frontend por `http-server` na porta `5520`; backend Django na porta `8020`.
-- **Persistencia local:** SQLite em `backend/db.sqlite3`, ignorado pelo Git.
-- **Autenticacao:** token do Django REST Framework, salvo no navegador em `localStorage`.
+- **Backend principal:** PHP 8 + MySQL em `php/`, respondendo as rotas usadas pelo frontend.
+- **Backend legado:** Django REST em `backend/`, mantido como referencia historica e alternativa tecnica, mas nao e mais o fluxo principal de subida local.
+- **Execucao local atual:** frontend na porta `5520`; backend PHP/MySQL na porta `8020`.
+- **Persistencia local atual:** MySQL no banco `cps_academy`; `php/.env` fica local e ignorado pelo Git.
+- **Autenticacao:** token da API, salvo no navegador em `localStorage`.
 - **Acessibilidade:** VLibras, tutorial interativo, textos ARIA, reducao de movimento e cuidados de performance.
+
+## Registro de migracao: backend PHP + MySQL
+
+### Causa da mudanca
+
+O backend Django funcionava, mas dependia de Python, ambiente virtual, migrations e banco local configurado corretamente. Na pratica, isso estava dificultando a subida manual do backend em outras maquinas do grupo. Como o objetivo agora e usar MySQL e preparar o projeto para um fluxo mais proximo de hospedagem/container, foi criada uma API em PHP + MySQL mantendo as mesmas rotas que o frontend ja consumia.
+
+### O que foi feito para resolver
+
+1. Foi criada a pasta `php/` como backend principal.
+2. `php/app.php` passou a concentrar a API REST, conexao PDO com MySQL, CORS, autenticacao por token, rotas de cursos, aulas, matriculas, progresso e suporte.
+3. `php/public/index.php` foi criado como entrada publica do servidor PHP.
+4. `php/setup-database.php` foi criado para preparar o banco automaticamente.
+5. `php/.env.example` foi criado com as configuracoes de MySQL e as senhas demo.
+6. `scripts/setup-php-mysql.ps1` foi criado para iniciar o MySQL local quando necessario e preparar banco/tabelas.
+7. `scripts/start-php-backend.ps1` foi criado para preparar o banco e subir o backend em `127.0.0.1:8020`.
+8. `rodar-projeto.ps1` passou a abrir o backend PHP/MySQL em vez do backend Django.
+9. `.vscode/tasks.json` passou a executar o backend PHP/MySQL na tarefa "Rodar backend".
+10. `README.md`, `php/README.md` e `package.json` passaram a documentar comandos manuais para o novo backend.
+
+### Banco e usuarios
+
+O banco principal agora e `cps_academy` no MySQL local. O setup cria as tabelas necessarias, cadastra dados demo e garante os usuarios de teste:
+
+- Aluno: `aluno.cps@etec.sp.gov.br` / `2026`
+- Professor: `professor.cps@etec.sp.gov.br` / `etec2026`
+
+Tambem foi corrigido um detalhe importante do MySQL no Windows: dependendo da conexao, o MySQL pode tratar `127.0.0.1` e `localhost` como hosts diferentes. Por isso o setup agora cria/permissona o usuario MySQL tanto para `127.0.0.1` quanto para `localhost`, evitando erro de acesso negado ao banco.
+
+### Validacoes realizadas
+
+- Sintaxe PHP validada em `php/app.php`, `php/public/index.php` e `php/setup-database.php`.
+- Sintaxe PowerShell validada em `scripts/setup-php-mysql.ps1`, `scripts/start-php-backend.ps1` e `rodar-projeto.ps1`.
+- Setup MySQL executado com sucesso.
+- Login do aluno testado com senha `2026`.
+- Login do professor testado com senha `etec2026`.
+- Endpoint de cursos testado retornando os cursos demo.
+
+### Conclusao da migracao
+
+O projeto agora tem um caminho principal de backend em PHP + MySQL, mais alinhado com a decisao de usar MySQL e futuramente Docker. A pasta Django fica preservada como legado, mas outro membro do grupo deve seguir o README atual e usar os scripts PHP/MySQL para subir o projeto sem depender de Python ou ambiente virtual.
 
 ## Raiz do projeto
 
 ### `.gitignore`
 
-Define o que nao deve ser versionado: `node_modules/`, `tools/`, `.codex-checks/`, `.codex-run/`, `dados-importantes/`, `.agents/`, `.runtime-logs/`, `backend/media/`, `backend/.venv/`, `backend/db.sqlite3`, `.env`, logs e caches Python. Esta correto para proteger dependencias, banco local, uploads e segredos.
+Define o que nao deve ser versionado: `node_modules/`, `tools/`, `.codex-checks/`, `.codex-run/`, `dados-importantes/`, `.agents/`, `.runtime-logs/`, `backend/media/`, `backend/.venv/`, `backend/db.sqlite3`, `php/.env`, `php/public/uploads/`, `.env`, logs e caches Python. Esta correto para proteger dependencias, banco local, uploads e segredos.
 
 ### `index.html`
 
@@ -39,6 +81,8 @@ Arquivo de entrada minimo. Redireciona imediatamente para `html/site.html` usand
 
 Declara o projeto Node apenas para servir o frontend e checar sintaxe JS. Scripts principais:
 
+- `backend`: roda `scripts/start-php-backend.ps1` para subir a API PHP/MySQL.
+- `setup:db`: roda `scripts/setup-php-mysql.ps1` para preparar MySQL, tabelas e usuarios demo.
 - `frontend`: roda `node scripts/secure-static-server.js`.
 - `check:js`: roda `node --check` em todos os scripts JS do projeto.
 
@@ -50,15 +94,15 @@ Trava as dependencias NPM, basicamente `http-server` e suas dependencias transit
 
 ### `.vercelignore`
 
-Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `backend/.venv/`, banco local, `.env`, `backend/media/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
+Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `backend/.venv/`, banco local, `.env`, `backend/media/`, `php/.env`, `php/public/uploads/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
 
 ### `.netlifyignore`
 
-Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, caches Python, banco SQLite, `.env`, uploads e logs.
+Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, caches Python, banco SQLite, `.env`, `php/.env`, uploads e logs.
 
 ### `.dockerignore`
 
-Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, `backend/media/`, caches e logs.
+Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, `backend/media/`, `php/.env`, `php/public/uploads/`, caches e logs.
 
 ### `scripts/secure-static-server.js`
 
@@ -66,7 +110,7 @@ Servidor estatico seguro do frontend. Atende somente `html/`, `css/`, `js/`, `as
 
 ### `rodar-projeto.bat`
 
-Atalho Windows para abrir duas janelas: backend Django em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local. Depende de `backend/.venv` ja existir.
+Atalho Windows para abrir duas janelas: backend PHP/MySQL em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local e nao depende mais de `backend/.venv`.
 
 ### `rodar-projeto.ps1`
 
@@ -152,7 +196,7 @@ Define UTF-8 e configura o Live Server na raiz e porta `5520`. A injecao manual 
 Cria duas tarefas:
 
 - `Rodar frontend`: executa `npm.cmd run frontend`.
-- `Rodar backend`: executa `backend\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020`.
+- `Rodar backend`: executa `scripts\start-php-backend.ps1`, preparando o MySQL e subindo a API PHP em `127.0.0.1:8020`.
 
 Ajuda a padronizar execucao local no VS Code.
 
@@ -575,7 +619,65 @@ Fonte regular do Font Awesome. Usada por icones `fa-regular`.
 
 Fonte solid do Font Awesome. Usada intensamente no projeto.
 
-## Backend: arquivos principais
+## Backend PHP/MySQL: arquivos principais
+
+### `php/.env.example`
+
+Modelo de configuracao do backend PHP. Define ambiente local, origens CORS do frontend, host/porta do MySQL, banco `cps_academy`, usuario da aplicacao, credenciais root locais usadas no setup e senhas demo.
+
+Ponto importante:
+
+- `php/.env` deve ser criado a partir deste modelo, mas fica ignorado no Git para nao publicar senha local.
+
+### `php/app.php`
+
+Arquivo principal da API PHP. Ele carrega variaveis de ambiente, conecta no MySQL com PDO, aplica CORS, responde JSON, autentica tokens e roteia as chamadas do frontend.
+
+Responsabilidades principais:
+
+- Criar/preparar schema MySQL quando chamado pelo setup.
+- Criar usuarios demo com hash seguro de senha.
+- Fazer login de aluno e professor.
+- Responder catalogo de categorias, cursos, modulos e aulas.
+- Controlar matricula e progresso de aulas.
+- Permitir professor publicar/listar/excluir aulas.
+- Criar e responder chamados de suporte.
+- Manter rotas compativeis com `js/api.js`.
+
+Ponto importante:
+
+- O setup cria permissoes MySQL para `127.0.0.1` e `localhost`, evitando erro de acesso negado em maquinas Windows onde o host pode variar.
+
+### `php/public/index.php`
+
+Entrada publica do backend PHP. Ele importa `php/app.php` e chama o roteador da aplicacao. O servidor embutido do PHP aponta para esta pasta, deixando somente `php/public/` exposto como raiz publica.
+
+### `php/setup-database.php`
+
+Script CLI de preparacao do banco. Deve ser executado pelo PowerShell via `scripts/setup-php-mysql.ps1`. Ele cria o banco, tabelas, usuarios MySQL da aplicacao, dados demo e contas de teste.
+
+### `php/README.md`
+
+Documento rapido especifico do backend PHP/MySQL. Mostra comandos de setup, comando de subida da API e usuarios demo.
+
+### `scripts/setup-php-mysql.ps1`
+
+Script Windows para preparar o MySQL local. Ele:
+
+- Cria `php/.env` a partir de `php/.env.example`, se ainda nao existir.
+- Verifica a porta `3306` por conexao TCP.
+- Inicia `tools/start-mysql.ps1` se o MySQL local ainda nao estiver ativo.
+- Executa `php/setup-database.php`.
+
+### `scripts/start-php-backend.ps1`
+
+Script Windows para subir a API. Ele prepara o banco chamando `scripts/setup-php-mysql.ps1` e depois sobe o servidor PHP em `http://127.0.0.1:8020/api/docs/`.
+
+Ponto importante:
+
+- A janela fica ocupada enquanto o backend estiver ligado. Para parar, use `CTRL + C`.
+
+## Backend legado Django: arquivos principais
 
 ### `backend/.gitignore`
 
@@ -639,7 +741,7 @@ Entrypoint WSGI padrao.
 
 Marca `config` como pacote Python. Sem logica.
 
-## Backend: app `accounts`
+## Backend legado Django: app `accounts`
 
 ### `backend/apps/accounts/models.py`
 
@@ -694,7 +796,7 @@ Migration inicial do usuario customizado.
 
 Marcador de pacote de migrations.
 
-## Backend: app `learning`
+## Backend legado Django: app `learning`
 
 ### `backend/apps/learning/models.py`
 
@@ -815,7 +917,7 @@ Adiciona `created_by` na aula, permitindo saber qual professor publicou.
 
 Marcador de pacote de migrations.
 
-## Backend: app `teaching`
+## Backend legado Django: app `teaching`
 
 ### `backend/apps/teaching/models.py`
 
@@ -880,7 +982,7 @@ Migration inicial de assessments, support tickets e messages.
 
 Marcador de pacote de migrations.
 
-## Backend: pacote `apps`
+## Backend legado Django: pacote `apps`
 
 ### `backend/apps/__init__.py`
 

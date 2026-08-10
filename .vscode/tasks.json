@@ -11,11 +11,8 @@
     {
       "label": "Rodar backend",
       "type": "shell",
-      "command": "${workspaceFolder}\\backend\\.venv\\Scripts\\python.exe",
-      "args": ["manage.py", "runserver", "127.0.0.1:8020"],
-      "options": {
-        "cwd": "${workspaceFolder}\\backend"
-      },
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\start-php-backend.ps1"],
       "problemMatcher": []
     }
   ]

@@ -4,6 +4,8 @@ backend/.venv/
 backend/db.sqlite3
 backend/.env
 backend/media/
+php/.env
+php/public/uploads/
 .codex-checks/
 .codex-run/
 .codex-installers/
