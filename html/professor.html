@@ -86,13 +86,13 @@
 
           <label class="form-field lesson-title-field">
             <span>Titulo da Aula</span>
-            <input type="text" placeholder="Ex: Introdu&ccedil;&atilde;o ao Flexbox" data-lesson-title />
+            <input type="text" placeholder="Ex: Introdu&ccedil;&atilde;o ao Flexbox" maxlength="120" data-lesson-title required />
           </label>
 
           <div class="lesson-form-grid">
             <label class="form-field">
               <span>Selecionar Curso</span>
-              <select data-course-select>
+              <select data-course-select required>
                 <option value="">Escolha o curso...</option>
                 <option value="HTML &amp; CSS Completo">HTML &amp; CSS Completo</option>
                 <option value="JavaScript do Zero ao Avan&ccedil;ado">JavaScript do Zero ao Avan&ccedil;ado</option>
@@ -108,7 +108,7 @@
 
             <label class="form-field">
               <span>Selecionar T&oacute;pico</span>
-              <select data-topic-select>
+              <select data-topic-select required>
                 <option value="">Selecione um curso primeiro</option>
               </select>
             </label>
@@ -130,7 +130,7 @@
 
           <label class="form-field" data-url-field>
             <span>URL do Vídeo</span>
-            <input type="url" placeholder="https://www.youtube.com/watch?v=..." data-video-url />
+            <input type="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="2048" data-video-url />
           </label>
 
           <label class="file-drop" data-upload-field hidden>
@@ -146,16 +146,16 @@
             </div>
             <label class="form-field">
               <span>Português</span>
-              <textarea rows="3" placeholder="Cole a legenda em português..." data-caption-pt></textarea>
+              <textarea rows="3" maxlength="20000" placeholder="Cole a legenda em português..." data-caption-pt></textarea>
             </label>
             <div class="lesson-form-grid">
               <label class="form-field">
                 <span>Inglês</span>
-                <textarea rows="3" placeholder="Paste the English captions..." data-caption-en></textarea>
+                <textarea rows="3" maxlength="20000" placeholder="Paste the English captions..." data-caption-en></textarea>
               </label>
               <label class="form-field">
                 <span>Espanhol</span>
-                <textarea rows="3" placeholder="Pega los subtítulos en español..." data-caption-es></textarea>
+                <textarea rows="3" maxlength="20000" placeholder="Pega los subtítulos en español..." data-caption-es></textarea>
               </label>
             </div>
           </div>
@@ -182,16 +182,16 @@
 
           <label class="form-field">
             <span>Português</span>
-            <textarea rows="4" placeholder="Cole a legenda em português..." data-caption-editor-pt></textarea>
+            <textarea rows="4" maxlength="20000" placeholder="Cole a legenda em português..." data-caption-editor-pt></textarea>
           </label>
           <div class="lesson-form-grid">
             <label class="form-field">
               <span>Inglês</span>
-              <textarea rows="4" placeholder="Paste the English captions..." data-caption-editor-en></textarea>
+              <textarea rows="4" maxlength="20000" placeholder="Paste the English captions..." data-caption-editor-en></textarea>
             </label>
             <label class="form-field">
               <span>Espanhol</span>
-              <textarea rows="4" placeholder="Pega los subtítulos en español..." data-caption-editor-es></textarea>
+              <textarea rows="4" maxlength="20000" placeholder="Pega los subtítulos en español..." data-caption-editor-es></textarea>
             </label>
           </div>
 
@@ -205,6 +205,7 @@
       </section>
       <section class="lesson-list" aria-label="Lista de vídeo aulas"></section>
     </main>
+    <script src="../js/validation.js"></script>
     <script src="../js/session.js"></script>
     <script src="../js/account.js?v=teacher-menu-clean"></script>
     <script src="../js/api.js?v=api-captions-4"></script>

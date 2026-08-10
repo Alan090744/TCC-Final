@@ -123,6 +123,137 @@ function cps_error(string $message, int $status = 400, string $field = 'detail')
     cps_send_json([$field => $message], $status);
 }
 
+function cps_strlen(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
+function cps_has_dangerous_markup(string $value): bool
+{
+    $patterns = [
+        '/<\s*\/?\s*(script|iframe|object|embed|link|meta|style|svg|math|form|input|button)\b/i',
+        '/\bon[a-z]+\s*=/i',
+        '/\b(?:javascript|vbscript)\s*:/i',
+        '/\bdata\s*:\s*text\/html/i',
+    ];
+
+    foreach ($patterns as $pattern) {
+        if (preg_match($pattern, $value) === 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function cps_clean_text(mixed $value, string $field, int $maxLength, bool $required = false, bool $multiline = false): string
+{
+    $text = str_replace(["\r\n", "\r"], "\n", (string)($value ?? ''));
+    $controlPattern = $multiline ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/' : '/[\x00-\x1F\x7F]/';
+    $text = preg_replace($controlPattern, '', $text) ?? '';
+
+    if ($multiline) {
+        $lines = array_map(
+            fn(string $line): string => trim(preg_replace('/[ \t]+/', ' ', $line) ?? ''),
+            explode("\n", $text)
+        );
+        $text = trim(preg_replace('/\n{4,}/', "\n\n\n", implode("\n", $lines)) ?? '');
+    } else {
+        $text = trim(preg_replace('/\s+/', ' ', $text) ?? '');
+    }
+
+    if ($required && $text === '') {
+        cps_error("Preencha {$field}.");
+    }
+
+    if ($text !== '' && cps_has_dangerous_markup($text)) {
+        cps_error("{$field} contem conteudo potencialmente perigoso.");
+    }
+
+    if (cps_strlen($text) > $maxLength) {
+        cps_error("{$field} deve ter no maximo {$maxLength} caracteres.");
+    }
+
+    return $text;
+}
+
+function cps_clean_email(mixed $value): string
+{
+    $email = strtolower(cps_clean_text($value, 'o e-mail', 254, true));
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        cps_error('Informe um e-mail valido.');
+    }
+
+    return $email;
+}
+
+function cps_clean_person_name(mixed $value, string $field, int $maxLength): string
+{
+    $name = cps_clean_text($value, $field, $maxLength);
+
+    if ($name !== '' && preg_match("/^[\\p{L}' -]+$/u", $name) !== 1) {
+        cps_error("{$field} deve conter apenas letras e espacos.");
+    }
+
+    return $name;
+}
+
+function cps_clean_password(mixed $value): string
+{
+    $password = (string)($value ?? '');
+
+    if ($password === '') {
+        cps_error('Preencha a senha.');
+    }
+
+    if (preg_match('/[\x00-\x1F\x7F]/', $password) === 1 || strlen($password) > 128) {
+        cps_error('Senha invalida.');
+    }
+
+    return $password;
+}
+
+function cps_clean_url(mixed $value, string $field, bool $required = false): string
+{
+    $url = cps_clean_text($value, $field, 2048, $required);
+
+    if ($url === '') {
+        return '';
+    }
+
+    if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        cps_error("{$field} invalida.");
+    }
+
+    $scheme = strtolower((string)(parse_url($url, PHP_URL_SCHEME) ?? ''));
+
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        cps_error("{$field} deve comecar com http ou https.");
+    }
+
+    return $url;
+}
+
+function cps_clean_avatar_url(mixed $value): string
+{
+    $avatar = trim((string)($value ?? ''));
+
+    if ($avatar === '') {
+        return '';
+    }
+
+    if (strlen($avatar) > 65000 || cps_has_dangerous_markup($avatar)) {
+        cps_error('Foto do perfil invalida.');
+    }
+
+    if (!preg_match('/^(data:image\/(?:png|jpeg|webp);base64,|https?:\/\/)/i', $avatar)) {
+        cps_error('Foto do perfil deve ser JPG, PNG, WEBP ou URL http segura.');
+    }
+
+    return $avatar;
+}
+
 function cps_internal_error(Throwable $error): void
 {
     error_log('[CPS Academy] ' . $error::class . ': ' . $error->getMessage());
@@ -744,8 +875,8 @@ function cps_auth_routes(PDO $pdo, string $method, array $segments): void
 
     if ($method === 'POST' && $action === 'login') {
         $payload = cps_json_input();
-        $email = strtolower(trim((string)($payload['email'] ?? '')));
-        $password = (string)($payload['password'] ?? '');
+        $email = cps_clean_email($payload['email'] ?? '');
+        $password = cps_clean_password($payload['password'] ?? '');
 
         cps_assert_login_allowed($pdo, $email);
         $user = cps_user_by_email($pdo, $email);
@@ -780,9 +911,9 @@ function cps_auth_routes(PDO $pdo, string $method, array $segments): void
             $payload = cps_json_input();
             $pdo->prepare('UPDATE users SET first_name = COALESCE(?, first_name), last_name = COALESCE(?, last_name), avatar_url = COALESCE(?, avatar_url) WHERE id = ?')
                 ->execute([
-                    array_key_exists('first_name', $payload) ? cps_encrypt_string((string)$payload['first_name']) : null,
-                    array_key_exists('last_name', $payload) ? cps_encrypt_string((string)$payload['last_name']) : null,
-                    array_key_exists('avatar_url', $payload) ? cps_encrypt_string((string)$payload['avatar_url']) : null,
+                    array_key_exists('first_name', $payload) ? cps_encrypt_string(cps_clean_person_name($payload['first_name'], 'o nome', 60)) : null,
+                    array_key_exists('last_name', $payload) ? cps_encrypt_string(cps_clean_person_name($payload['last_name'], 'o sobrenome', 80)) : null,
+                    array_key_exists('avatar_url', $payload) ? cps_encrypt_string(cps_clean_avatar_url($payload['avatar_url'])) : null,
                     $auth['user']['id'],
                 ]);
             cps_send_json(cps_user(cps_fetch_one($pdo, 'SELECT * FROM users WHERE id = ?', [$auth['user']['id']])));
@@ -954,11 +1085,11 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
         $auth = cps_require_role($pdo, 'student');
         $payload = cps_json_input();
         $courseId = isset($payload['course']) ? (int)$payload['course'] : null;
-        $subject = trim((string)($payload['subject'] ?? 'Duvida do aluno'));
-        $content = trim((string)($payload['content'] ?? ''));
+        $subject = cps_clean_text($payload['subject'] ?? '', 'o titulo da duvida', 120);
+        $content = cps_clean_text($payload['content'] ?? '', 'a mensagem da duvida', 2000, true, true);
 
-        if ($content === '') {
-            cps_error('Informe a mensagem do chamado.');
+        if ($subject === '') {
+            $subject = 'Duvida do aluno';
         }
 
         if ($courseId) {
@@ -982,11 +1113,7 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
     if ($id > 0 && ($segments[1] ?? '') === 'reply' && $method === 'POST') {
         $auth = cps_require_user($pdo);
         $payload = cps_json_input();
-        $content = trim((string)($payload['content'] ?? ''));
-
-        if ($content === '') {
-            cps_error('Informe a resposta.');
-        }
+        $content = cps_clean_text($payload['content'] ?? '', 'a resposta', 2000, true, true);
 
         $ticket = cps_support_ticket_row($pdo, $id);
 
@@ -1039,9 +1166,25 @@ function cps_assessment_routes(PDO $pdo, string $method): void
             cps_error('Aluno nao esta matriculado neste curso.', 403);
         }
 
-        $score = max(0, min(10, (float)($payload['score'] ?? 0)));
+        $scoreRaw = $payload['score'] ?? null;
+
+        if (!is_numeric($scoreRaw)) {
+            cps_error('Informe uma nota entre 0 e 10.');
+        }
+
+        $score = (float)$scoreRaw;
+
+        if ($score < 0 || $score > 10) {
+            cps_error('Informe uma nota entre 0 e 10.');
+        }
         $pdo->prepare('INSERT INTO assessments (course_id, student_id, teacher_id, score, feedback) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE teacher_id = VALUES(teacher_id), score = VALUES(score), feedback = VALUES(feedback)')
-            ->execute([$courseId, $studentId, $teacher['user']['id'], $score, cps_encrypt_string((string)($payload['feedback'] ?? ''))]);
+            ->execute([
+                $courseId,
+                $studentId,
+                $teacher['user']['id'],
+                $score,
+                cps_encrypt_string(cps_clean_text($payload['feedback'] ?? '', 'o feedback da avaliacao', 1200, false, true)),
+            ]);
         cps_send_json(['detail' => 'Avaliacao salva.'], 201);
     }
 
@@ -1379,8 +1522,8 @@ function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
 function cps_create_lesson(PDO $pdo, array $teacher): void
 {
     $courseId = (int)($_POST['course'] ?? 0);
-    $topic = trim((string)($_POST['topic'] ?? 'Aula'));
-    $title = trim((string)($_POST['title'] ?? 'Nova aula'));
+    $topic = cps_clean_text($_POST['topic'] ?? '', 'o topico da aula', 120, true);
+    $title = cps_clean_text($_POST['title'] ?? '', 'o titulo da aula', 120, true);
     $course = cps_fetch_one($pdo, 'SELECT * FROM courses WHERE id = ? AND instructor_id = ?', [$courseId, $teacher['id']]);
 
     if (!$course) {
@@ -1396,7 +1539,7 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
     }
 
     $videoFilePath = cps_save_video_upload();
-    $videoUrl = trim((string)($_POST['video_url'] ?? ''));
+    $videoUrl = cps_clean_url($_POST['video_url'] ?? '', 'a URL do video');
 
     if ($videoUrl !== '' && !cps_env_bool('ALLOW_EXTERNAL_VIDEO_URLS', false)) {
         cps_error('Por seguranca, envie o arquivo de video para criptografia. URLs externas estao desativadas.');
@@ -1412,12 +1555,12 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
             $module['id'],
             $teacher['id'],
             $title,
-            cps_encrypt_string((string)($_POST['description'] ?? '')),
+            cps_encrypt_string(cps_clean_text($_POST['description'] ?? '', 'a descricao da aula', 1000, false, true)),
             $videoUrl,
             $videoFilePath,
-            cps_encrypt_string((string)($_POST['caption_pt_text'] ?? '')),
-            cps_encrypt_string((string)($_POST['caption_en_text'] ?? '')),
-            cps_encrypt_string((string)($_POST['caption_es_text'] ?? '')),
+            cps_encrypt_string(cps_clean_text($_POST['caption_pt_text'] ?? '', 'a legenda em portugues', 20000, false, true)),
+            cps_encrypt_string(cps_clean_text($_POST['caption_en_text'] ?? '', 'a legenda em ingles', 20000, false, true)),
+            cps_encrypt_string(cps_clean_text($_POST['caption_es_text'] ?? '', 'a legenda em espanhol', 20000, false, true)),
             $position,
             ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0,
         ]);
@@ -1511,9 +1654,9 @@ function cps_update_lesson(PDO $pdo, int $id, array $teacher): void
     $payload = cps_json_input();
     $pdo->prepare('UPDATE lessons SET caption_pt_text = COALESCE(?, caption_pt_text), caption_en_text = COALESCE(?, caption_en_text), caption_es_text = COALESCE(?, caption_es_text) WHERE id = ?')
         ->execute([
-            array_key_exists('caption_pt_text', $payload) ? cps_encrypt_string((string)$payload['caption_pt_text']) : null,
-            array_key_exists('caption_en_text', $payload) ? cps_encrypt_string((string)$payload['caption_en_text']) : null,
-            array_key_exists('caption_es_text', $payload) ? cps_encrypt_string((string)$payload['caption_es_text']) : null,
+            array_key_exists('caption_pt_text', $payload) ? cps_encrypt_string(cps_clean_text($payload['caption_pt_text'], 'a legenda em portugues', 20000, false, true)) : null,
+            array_key_exists('caption_en_text', $payload) ? cps_encrypt_string(cps_clean_text($payload['caption_en_text'], 'a legenda em ingles', 20000, false, true)) : null,
+            array_key_exists('caption_es_text', $payload) ? cps_encrypt_string(cps_clean_text($payload['caption_es_text'], 'a legenda em espanhol', 20000, false, true)) : null,
             $id,
         ]);
     cps_send_json(cps_lesson(cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$id])));

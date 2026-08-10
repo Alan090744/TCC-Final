@@ -84,6 +84,7 @@
   };
 
   const api = window.CPSApi;
+  const validation = window.CPSValidation;
   const requestedCourse =
     new URLSearchParams(window.location.search).get("curso") || "html-css-completo";
   const fallbackCourse = fallbackCourses[requestedCourse] || fallbackCourses["html-css-completo"];
@@ -116,6 +117,14 @@
     return api && api.normalizeText
       ? api.normalizeText(value)
       : (value || "").trim().toLowerCase();
+  }
+
+  function cleanTextInput(value, options) {
+    if (validation && validation.cleanText) {
+      return validation.cleanText(value, options);
+    }
+
+    return (value || "").trim();
   }
 
   function escapeHTML(value) {
@@ -1399,8 +1408,25 @@
     questionForm.addEventListener("submit", async (event) => {
       event.preventDefault();
 
-      const subject = questionSubject ? questionSubject.value.trim() : "";
-      const content = questionContent ? questionContent.value.trim() : "";
+      let subject = questionSubject ? questionSubject.value.trim() : "";
+      let content = questionContent ? questionContent.value.trim() : "";
+
+      try {
+        subject = cleanTextInput(subject, {
+          fieldName: "titulo da duvida",
+          maxLength: 120,
+          required: true,
+        });
+        content = cleanTextInput(content, {
+          fieldName: "mensagem da duvida",
+          maxLength: 2000,
+          multiline: true,
+          required: true,
+        });
+      } catch (error) {
+        setQuestionFeedback(error.message || "Revise a duvida antes de enviar.", true);
+        return;
+      }
 
       if (!subject || !content) {
         setQuestionFeedback("Preencha o título e a dúvida.", true);

@@ -1,5 +1,6 @@
 (function () {
   const api = window.CPSApi;
+  const validation = window.CPSValidation;
   const courseTopics = {
     "HTML & CSS Completo": [
       "Introdu\u00e7\u00e3o ao HTML e CSS",
@@ -100,6 +101,38 @@
 
     element.textContent = message;
     element.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function cleanTextInput(value, options) {
+    if (validation && validation.cleanText) {
+      return validation.cleanText(value, options);
+    }
+
+    return (value || "").trim();
+  }
+
+  function cleanUrlInput(value, options) {
+    if (validation && validation.validateUrl) {
+      return validation.validateUrl(value, options);
+    }
+
+    return (value || "").trim();
+  }
+
+  function validateVideoFile(file) {
+    if (validation && validation.validateVideoFile) {
+      return validation.validateVideoFile(file);
+    }
+
+    return file || null;
+  }
+
+  function reportInputError(input, message) {
+    if (input && input.setCustomValidity && input.reportValidity) {
+      input.setCustomValidity(message);
+      input.reportValidity();
+      window.setTimeout(() => input.setCustomValidity(""), 0);
+    }
   }
 
   function setSelectOptions(select, items, placeholder) {
@@ -446,6 +479,19 @@
     fileInput &&
       fileInput.addEventListener("change", () => {
         const file = fileInput.files && fileInput.files[0];
+        if (file) {
+          try {
+            validateVideoFile(file);
+          } catch (error) {
+            fileInput.value = "";
+            if (fileLabel) {
+              fileLabel.textContent = "Escolha um arquivo de video";
+            }
+            setFeedback(feedback, error.message || "Arquivo de video invalido.", true);
+            return;
+          }
+        }
+
         if (fileLabel) {
           fileLabel.textContent = file ? file.name : "Escolha um arquivo de video";
         }
@@ -454,15 +500,60 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
 
-      const title = titleInput ? titleInput.value.trim() : "";
-      const course = courseSelect ? courseSelect.value : "";
-      const topic = topicSelect ? topicSelect.value : "";
-      const url = urlInput ? urlInput.value.trim() : "";
-      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
-      const captionPtText = captionPt ? captionPt.value.trim() : "";
-      const captionEnText = captionEn ? captionEn.value.trim() : "";
-      const captionEsText = captionEs ? captionEs.value.trim() : "";
+      let title = titleInput ? titleInput.value.trim() : "";
+      let course = courseSelect ? courseSelect.value : "";
+      let topic = topicSelect ? topicSelect.value : "";
+      let url = urlInput ? urlInput.value.trim() : "";
+      let file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      let captionPtText = captionPt ? captionPt.value.trim() : "";
+      let captionEnText = captionEn ? captionEn.value.trim() : "";
+      let captionEsText = captionEs ? captionEs.value.trim() : "";
       const publishButton = form.querySelector(".publish-button");
+
+      try {
+        title = cleanTextInput(title, {
+          fieldName: "titulo da aula",
+          maxLength: 120,
+          required: true,
+        });
+        course = cleanTextInput(course, {
+          fieldName: "curso",
+          maxLength: 120,
+          required: true,
+        });
+        topic = cleanTextInput(topic, {
+          fieldName: "topico",
+          maxLength: 120,
+          required: true,
+        });
+        captionPtText = cleanTextInput(captionPtText, {
+          fieldName: "legenda em portugues",
+          maxLength: 20000,
+          multiline: true,
+        });
+        captionEnText = cleanTextInput(captionEnText, {
+          fieldName: "legenda em ingles",
+          maxLength: 20000,
+          multiline: true,
+        });
+        captionEsText = cleanTextInput(captionEsText, {
+          fieldName: "legenda em espanhol",
+          maxLength: 20000,
+          multiline: true,
+        });
+
+        if (sourceType === "url") {
+          url = cleanUrlInput(url, {
+            fieldName: "URL do video",
+            required: true,
+          });
+        } else if (file) {
+          file = validateVideoFile(file);
+        }
+      } catch (error) {
+        setFeedback(feedback, error.message || "Revise os dados da aula.", true);
+        return;
+      }
 
       if (!title || !course || !topic) {
         setFeedback(feedback, "Preencha título, curso e tópico.", true);
@@ -540,11 +631,34 @@
         }
 
         const lessonId = activeCaptionCard.dataset.lessonId;
-        const payload = {
-          captionPtText: captionEditorPt ? captionEditorPt.value.trim() : "",
-          captionEnText: captionEditorEn ? captionEditorEn.value.trim() : "",
-          captionEsText: captionEditorEs ? captionEditorEs.value.trim() : "",
-        };
+        let payload;
+
+        try {
+          payload = {
+            captionPtText: cleanTextInput(captionEditorPt ? captionEditorPt.value : "", {
+              fieldName: "legenda em portugues",
+              maxLength: 20000,
+              multiline: true,
+            }),
+            captionEnText: cleanTextInput(captionEditorEn ? captionEditorEn.value : "", {
+              fieldName: "legenda em ingles",
+              maxLength: 20000,
+              multiline: true,
+            }),
+            captionEsText: cleanTextInput(captionEditorEs ? captionEditorEs.value : "", {
+              fieldName: "legenda em espanhol",
+              maxLength: 20000,
+              multiline: true,
+            }),
+          };
+        } catch (error) {
+          setFeedback(
+            captionEditorFeedback,
+            error.message || "Revise o conteudo das legendas.",
+            true,
+          );
+          return;
+        }
 
         if (!lessonId || !api || !api.updateLessonCaptions) {
           activeCaptionCard.dataset.captionPtText = payload.captionPtText;
@@ -680,7 +794,7 @@
       const inputId = `support-answer-${String(ticket.id).replace(/[^a-z0-9_-]/gi, "")}`;
       form.innerHTML = `
         <label class="sr-only" for="${escapeHTML(inputId)}">Resposta para ${escapeHTML(studentName)}</label>
-        <input id="${escapeHTML(inputId)}" type="text" placeholder="Escreva sua resposta..." />
+        <input id="${escapeHTML(inputId)}" type="text" maxlength="2000" placeholder="Escreva sua resposta..." />
         <button type="submit">
           <i class="fa-regular fa-paper-plane"></i>
           Enviar
@@ -734,11 +848,18 @@
 
       const button = form.querySelector("button");
       const input = form.querySelector("input");
-      const text = input ? input.value.trim() : "";
+      let text = input ? input.value.trim() : "";
 
       pulse(button);
 
-      if (!text) {
+      try {
+        text = cleanTextInput(text, {
+          fieldName: "resposta",
+          maxLength: 2000,
+          required: true,
+        });
+      } catch (error) {
+        reportInputError(input, error.message || "Revise a resposta.");
         return;
       }
 
@@ -876,9 +997,27 @@
     form.addEventListener("submit", (event) => {
       event.preventDefault();
 
-      const grade = Number(gradeInput ? gradeInput.value : "");
-      const feedback = feedbackInput ? feedbackInput.value.trim() : "";
+      let grade = Number(gradeInput ? gradeInput.value : "");
+      let feedback = feedbackInput ? feedbackInput.value.trim() : "";
       const status = statusSelect ? statusSelect.value : "approved";
+
+      try {
+        if (validation && validation.validateNumber) {
+          grade = validation.validateNumber(grade, {
+            fieldName: "nota",
+            min: 0,
+            max: 10,
+          });
+        }
+        feedback = cleanTextInput(feedback, {
+          fieldName: "feedback da avaliacao",
+          maxLength: 1200,
+          multiline: true,
+        });
+      } catch (error) {
+        setFeedback(message, error.message || "Revise a avaliacao.", true);
+        return;
+      }
 
       if (!activeCard || Number.isNaN(grade) || grade < 0 || grade > 10) {
         setFeedback(message, "Informe uma nota entre 0 e 10.", true);

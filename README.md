@@ -1,10 +1,22 @@
 # CPS Academy
 
-Projeto web da CPS Academy com frontend estatico e backend PHP + MySQL.
+Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Compose, criptografia de dados sensiveis e validacao dupla de entradas no frontend e no backend.
+
+## Estado atual do projeto
+
+- Frontend estatico servido na porta `5520`.
+- Backend PHP/MySQL servido na porta `8020`.
+- MySQL local rodando dentro do Docker, sem publicar a porta `3306` para o usuario.
+- Backend antigo em Python/Django removido; o projeto agora tem um unico backend principal em PHP.
+- Dados sensiveis, textos internos e videos enviados por professores protegidos por criptografia no backend.
+- Login com tokens, limite de tentativas e validade configuravel.
+- Validacao dupla contra entradas maliciosas: o navegador valida antes de enviar e o PHP valida de novo antes de gravar.
+- Documentacao tecnica principal em `ANALISE_DETALHADA_PROJETO.md`.
+- Guia de codigo limpo e manutencao em `BOAS_PRATICAS_CODIGO.md`.
 
 ## Rodar com Docker
 
-Este e o caminho recomendado. Ele sobe frontend, backend PHP e MySQL com um comando.
+Este e o caminho recomendado. Ele sobe frontend, backend PHP, MySQL e a rede interna do Docker com um comando.
 
 Requisitos:
 
@@ -14,6 +26,12 @@ Na raiz do projeto:
 
 ```powershell
 docker compose up --build
+```
+
+Para rodar em segundo plano:
+
+```powershell
+docker compose up --build -d
 ```
 
 Ou pelo atalho PowerShell:
@@ -49,6 +67,35 @@ Nota atual da auditoria: **78% / 100%**.
 
 Observacao importante: a chave `APP_ENCRYPTION_KEY` do repositorio e apenas para ambiente local/TCC. Em producao, gere outra chave e configure como segredo fora do GitHub.
 
+### Validacao dupla de entradas
+
+Foi adicionada uma camada central em `js/validation.js` para validar dados no navegador antes de enviar para a API. Ela e usada em login, perfil, duvidas do aluno, respostas de professor, publicacao de aula, legendas, avaliacao, upload de video e avatar.
+
+O backend em `php/app.php` tambem valida tudo novamente antes de gravar no MySQL. Isso e importante porque o frontend ajuda o usuario, mas nao pode ser tratado como barreira unica de seguranca.
+
+Controles atuais:
+
+- Bloqueio de marcacoes perigosas como `<script>`, `iframe`, `svg`, atributos `onerror=`, `javascript:` e `data:text/html`.
+- Limites de tamanho em campos de texto, legendas, feedbacks, URLs, senhas e uploads.
+- Validacao de e-mail, nome, nota, URL, imagem e video.
+- Uso de PDO com prepared statements no backend para proteger contra SQL Injection.
+- Dados sensiveis criptografados antes de serem gravados.
+
+Nao foi criado bloqueio simples contra palavras como `SELECT`, `DROP` ou `INSERT`, porque a plataforma ensina tecnologia e alunos podem perguntar sobre SQL. A protecao correta contra SQL Injection fica no backend com prepared statements.
+
+## Boas praticas de programacao
+
+As regras de manutencao e codigo limpo ficam em `BOAS_PRATICAS_CODIGO.md`.
+
+Resumo das regras principais:
+
+- Backend novo deve ser feito em PHP.
+- Toda entrada do usuario deve ser validada no frontend e no backend.
+- Toda consulta ao banco com dados do usuario deve usar prepared statements.
+- Textos vindos do usuario nao devem entrar direto em `innerHTML`.
+- Dados sensiveis devem continuar criptografados.
+- Mudancas em login, permissao, upload, video ou banco precisam ser testadas no Docker.
+
 Para apagar o banco local e recriar do zero:
 
 ```powershell
@@ -59,6 +106,14 @@ docker compose up --build
 ## Rodar manualmente sem Docker
 
 Use dois terminais PowerShell.
+
+Requisitos para o modo manual:
+
+- PHP disponivel no `PATH`.
+- Node.js disponivel no `PATH`.
+- MySQL local ja iniciado na porta `3306`.
+
+O runtime local antigo em `tools/` foi removido da estrutura ativa do projeto. Para evitar conflito de ambiente, prefira Docker quando possivel.
 
 ### 1. Preparar o backend PHP + MySQL
 
@@ -106,4 +161,16 @@ Depois de rodar `scripts\setup-php-mysql.ps1`, use:
 
 ## Observacao sobre deploy e Git
 
-Arquivos locais como `php\.env`, `backend\.env`, `backend\.venv`, `backend\db.sqlite3`, `tools`, uploads, caches e logs nao devem ser enviados ao GitHub. Eles ficam ignorados para evitar vazamento de configuracao, uploads pesados e conflitos como `Path`/`PATH` em ambientes Windows.
+Arquivos locais como `php\.env`, `tools`, uploads, caches e logs nao devem ser enviados ao GitHub. Eles ficam ignorados para evitar vazamento de configuracao, uploads pesados e conflitos como `Path`/`PATH` em ambientes Windows.
+
+Durante a limpeza do projeto foram removidos instaladores, logs antigos, assets sem uso, pagina de teste local e runtimes locais substituidos pelo Docker. `php\.env` e `tools\mysql-data` foram preservados por seguranca, porque podem conter chave de criptografia e banco local antigo.
+
+Antes de enviar alteracoes ao GitHub, recomenda-se validar:
+
+```powershell
+npm.cmd run check:js
+php -l php\app.php
+php -l php\public\index.php
+php -l php\setup-database.php
+docker compose up --build -d
+```

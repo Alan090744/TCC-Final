@@ -9,6 +9,7 @@
   const forms = document.querySelectorAll(".login-form");
   const roleAluno = document.getElementById("role-aluno");
   const roleProfessor = document.getElementById("role-professor");
+  const validation = window.CPSValidation;
 
   function getRequestedDestination() {
     const next = new URLSearchParams(window.location.search).get("next");
@@ -123,8 +124,18 @@
       const emailInput = form.querySelector('input[type="email"]');
       const passwordInput = form.querySelector('input[type="password"]');
       const submitButton = form.querySelector(".submit-btn");
-      const email = emailInput ? emailInput.value.trim() : "";
-      const password = passwordInput ? passwordInput.value : "";
+      let email = emailInput ? emailInput.value.trim() : "";
+      let password = passwordInput ? passwordInput.value : "";
+
+      try {
+        if (validation) {
+          email = validation.validateEmail(email);
+          password = validation.validatePassword(password);
+        }
+      } catch (error) {
+        setFeedback(form, error.message || "Revise os dados informados.", true);
+        return;
+      }
 
       setFeedback(form, "Validando acesso...", false);
       if (submitButton) {

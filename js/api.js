@@ -6,6 +6,7 @@
       ? "http://127.0.0.1:8020/api/v1"
       : `${window.location.origin}/api/v1`);
   const SESSION_KEY = "cpsUserSession";
+  const validation = window.CPSValidation;
 
   function readSession() {
     try {
@@ -27,6 +28,30 @@
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function cleanText(value, options) {
+    if (validation && validation.cleanText) {
+      return validation.cleanText(value, options);
+    }
+
+    return (value || "").trim();
+  }
+
+  function cleanUrl(value, options) {
+    if (validation && validation.validateUrl) {
+      return validation.validateUrl(value, options);
+    }
+
+    return (value || "").trim();
+  }
+
+  function cleanVideoFile(file, options) {
+    if (validation && validation.validateVideoFile) {
+      return validation.validateVideoFile(file, options);
+    }
+
+    return file || null;
   }
 
   function readResults(payload) {
@@ -132,15 +157,67 @@
   }
 
   async function updateLessonProgress(lessonId, payload) {
+    const watchedSeconds = Math.max(0, Number(payload?.watched_seconds || 0));
+
     return request(`/learning/lessons/${encodeURIComponent(lessonId)}/progress/`, {
       method: "PUT",
-      body: payload,
+      body: {
+        watched_seconds: Number.isFinite(watchedSeconds) ? watchedSeconds : 0,
+        completed: Boolean(payload?.completed),
+      },
       profile: "Aluno",
     });
   }
 
   async function publishLesson(payload) {
-    const course = await findCourseByTitle(payload.courseTitle);
+    const cleanPayload = {
+      courseTitle: cleanText(payload.courseTitle, {
+        fieldName: "curso",
+        maxLength: 120,
+        required: true,
+      }),
+      topic: cleanText(payload.topic, {
+        fieldName: "topico",
+        maxLength: 120,
+        required: true,
+      }),
+      title: cleanText(payload.title, {
+        fieldName: "titulo da aula",
+        maxLength: 120,
+        required: true,
+      }),
+      description: cleanText(payload.description || "", {
+        fieldName: "descricao da aula",
+        maxLength: 1000,
+        multiline: true,
+      }),
+      captionPtText: cleanText(payload.captionPtText || "", {
+        fieldName: "legenda em portugues",
+        maxLength: 20000,
+        multiline: true,
+      }),
+      captionEnText: cleanText(payload.captionEnText || "", {
+        fieldName: "legenda em ingles",
+        maxLength: 20000,
+        multiline: true,
+      }),
+      captionEsText: cleanText(payload.captionEsText || "", {
+        fieldName: "legenda em espanhol",
+        maxLength: 20000,
+        multiline: true,
+      }),
+      videoFile: cleanVideoFile(payload.videoFile, { required: false }),
+      videoUrl: "",
+    };
+
+    if (!cleanPayload.videoFile) {
+      cleanPayload.videoUrl = cleanUrl(payload.videoUrl, {
+        fieldName: "URL do video",
+        required: true,
+      });
+    }
+
+    const course = await findCourseByTitle(cleanPayload.courseTitle);
 
     if (!course) {
       throw new Error("Curso nao encontrado na API local.");
@@ -148,18 +225,18 @@
 
     const form = new FormData();
     form.append("course", course.id);
-    form.append("topic", payload.topic);
-    form.append("title", payload.title);
-    form.append("description", payload.description || "");
+    form.append("topic", cleanPayload.topic);
+    form.append("title", cleanPayload.title);
+    form.append("description", cleanPayload.description);
     form.append("published", "true");
-    form.append("caption_pt_text", payload.captionPtText || "");
-    form.append("caption_en_text", payload.captionEnText || "");
-    form.append("caption_es_text", payload.captionEsText || "");
+    form.append("caption_pt_text", cleanPayload.captionPtText);
+    form.append("caption_en_text", cleanPayload.captionEnText);
+    form.append("caption_es_text", cleanPayload.captionEsText);
 
-    if (payload.videoFile) {
-      form.append("video_file", payload.videoFile);
+    if (cleanPayload.videoFile) {
+      form.append("video_file", cleanPayload.videoFile);
     } else {
-      form.append("video_url", payload.videoUrl);
+      form.append("video_url", cleanPayload.videoUrl);
     }
 
     return request("/learning/lessons/", {
@@ -192,9 +269,21 @@
     return request(`/learning/lessons/${encodeURIComponent(lessonId)}/`, {
       method: "PATCH",
       body: {
-        caption_pt_text: payload.captionPtText || "",
-        caption_en_text: payload.captionEnText || "",
-        caption_es_text: payload.captionEsText || "",
+        caption_pt_text: cleanText(payload.captionPtText || "", {
+          fieldName: "legenda em portugues",
+          maxLength: 20000,
+          multiline: true,
+        }),
+        caption_en_text: cleanText(payload.captionEnText || "", {
+          fieldName: "legenda em ingles",
+          maxLength: 20000,
+          multiline: true,
+        }),
+        caption_es_text: cleanText(payload.captionEsText || "", {
+          fieldName: "legenda em espanhol",
+          maxLength: 20000,
+          multiline: true,
+        }),
       },
       profile: "Professor",
     });
@@ -213,8 +302,17 @@
       method: "POST",
       body: {
         course: payload.courseId || null,
-        subject: payload.subject,
-        content: payload.content,
+        subject: cleanText(payload.subject, {
+          fieldName: "titulo da duvida",
+          maxLength: 120,
+          required: true,
+        }),
+        content: cleanText(payload.content, {
+          fieldName: "mensagem da duvida",
+          maxLength: 2000,
+          multiline: true,
+          required: true,
+        }),
       },
       profile: "Aluno",
     });
@@ -231,7 +329,13 @@
   async function replySupportTicket(ticketId, content) {
     return request(`/teaching/support-tickets/${ticketId}/reply/`, {
       method: "POST",
-      body: { content },
+      body: {
+        content: cleanText(content, {
+          fieldName: "resposta",
+          maxLength: 2000,
+          required: true,
+        }),
+      },
       profile: "Professor",
     });
   }

@@ -1,8 +1,0 @@
-.env
-.venv/
-db.sqlite3
-__pycache__/
-*.py[cod]
-.pytest_cache/
-coverage.xml
-htmlcov/

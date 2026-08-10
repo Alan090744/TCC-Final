@@ -1,8 +1,6 @@
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$LocalNode = Join-Path $Root "tools\node"
-$LocalNodeExe = Join-Path $LocalNode "node.exe"
 
 function Get-CurrentProcessPath {
     $ProcessPath = [Environment]::GetEnvironmentVariable("Path", "Process")
@@ -88,13 +86,8 @@ function Test-LocalPortInUse {
     }
 }
 
-$PathEntries = @()
-
-if (Test-Path -LiteralPath $LocalNode) {
-    $PathEntries += $LocalNode
-}
-
 $CurrentPath = Get-CurrentProcessPath
+$PathEntries = @()
 
 if (-not [string]::IsNullOrWhiteSpace($CurrentPath)) {
     $PathEntries += $CurrentPath
@@ -110,12 +103,10 @@ if ($BusyPorts.Count -gt 0) {
     exit 1
 }
 
-$NodeCommand = if (Test-Path -LiteralPath $LocalNodeExe) {
-    "tools\node\node.exe"
-} elseif (Test-CommandAvailable -Command "node.exe") {
+$NodeCommand = if (Test-CommandAvailable -Command "node.exe") {
     "node.exe"
 } else {
-    Write-Error "Node.js nao encontrado. Instale o Node local em tools\node antes de subir o frontend."
+    Write-Error "Node.js nao encontrado no PATH. Use Docker ou instale Node.js para subir o frontend manualmente."
     exit 1
 }
 

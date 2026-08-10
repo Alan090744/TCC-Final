@@ -1,5 +1,6 @@
 (function () {
   const accountStore = window.CPSAccountStore;
+  const validation = window.CPSValidation;
   const STORAGE_KEY = accountStore.SESSION_KEY;
   const DEFAULT_SESSION = {
     profile: "Aluno",
@@ -93,6 +94,14 @@
     root.querySelectorAll(selector).forEach((element) => {
       element.textContent = text;
     });
+  }
+
+  function validateProfileName(value, options) {
+    if (validation && validation.validatePersonName) {
+      return validation.validatePersonName(value, options);
+    }
+
+    return (value || "").trim();
   }
 
   function setAvatarPhoto(widget, session) {
@@ -248,12 +257,12 @@
 
             <label>
               Nome
-              <input type="text" placeholder="Seu nome" data-profile-first>
+              <input type="text" maxlength="60" placeholder="Seu nome" data-profile-first>
             </label>
 
             <label>
               Sobrenome
-              <input type="text" placeholder="Seu sobrenome" data-profile-last>
+              <input type="text" maxlength="80" placeholder="Seu sobrenome" data-profile-last>
             </label>
 
             <p class="account-feedback" data-profile-feedback role="status" aria-live="polite"></p>
@@ -448,6 +457,16 @@
     }
 
     function openPhotoEditor(file) {
+      try {
+        if (validation && validation.validateImageFile) {
+          file = validation.validateImageFile(file, { required: true });
+        }
+      } catch (error) {
+        photoInput.value = "";
+        showProfileFeedback(error.message || "Escolha uma imagem valida para o perfil.", true);
+        return;
+      }
+
       if (!file || (file.type && !file.type.startsWith("image/"))) {
         photoInput.value = "";
         showProfileFeedback("Escolha uma imagem válida para o perfil.", true);
@@ -628,12 +647,26 @@
       .addEventListener("submit", (event) => {
         event.preventDefault();
 
-        const firstName = widget
+        let firstName = widget
           .querySelector("[data-profile-first]")
           .value.trim();
-        const lastName = widget
+        let lastName = widget
           .querySelector("[data-profile-last]")
           .value.trim();
+
+        try {
+          firstName = validateProfileName(firstName, {
+            fieldName: "nome",
+            maxLength: 60,
+          });
+          lastName = validateProfileName(lastName, {
+            fieldName: "sobrenome",
+            maxLength: 80,
+          });
+        } catch (error) {
+          showProfileFeedback(error.message || "Revise os dados do perfil.", true);
+          return;
+        }
 
         session = Object.assign({}, session, {
           firstName: firstName || session.profile,

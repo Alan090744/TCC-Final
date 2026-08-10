@@ -1,4 +1,4 @@
-# Analise detalhada do projeto CPS Academy
+﻿# Analise detalhada do projeto CPS Academy
 
 Este documento analisa o que o projeto representa e descreve, arquivo por arquivo, o papel de cada parte do site em `C:\Users\alanb\Downloads\WEB`.
 
@@ -14,13 +14,12 @@ Em termos de produto, ele aponta para tres publicos:
 - **Professor:** publica aulas, responde chamados e avalia estudantes.
 - **Instituicao/administracao:** consegue provisionar dados, controlar usuarios e manter cursos pelo backend PHP/MySQL atual.
 
-Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo visual e sistema funcional. O frontend ainda tem alguns dados estaticos e telas desenhadas manualmente, mas agora existe um backend PHP/MySQL real para login, cursos, progresso, aulas e suporte. O backend Django anterior fica como legado tecnico do projeto. Isso deixa o projeto em um estagio intermediario: mais robusto que uma landing page, mas ainda precisando alinhar todas as telas aos dados reais da API.
+Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo visual e sistema funcional. O frontend ainda tem alguns dados estaticos e telas desenhadas manualmente, mas agora existe um backend PHP/MySQL real para login, cursos, progresso, aulas e suporte. O backend Django anterior foi removido para evitar duplicidade de estrutura e confusao na hora de subir o sistema. Isso deixa o projeto em um estagio intermediario: mais robusto que uma landing page, mas ainda precisando alinhar todas as telas aos dados reais da API.
 
 ## Arquitetura geral
 
 - **Frontend estatico:** `index.html`, `html/`, `css/`, `js/`, `assets/`, `videos/`, `vendor/`.
 - **Backend principal:** PHP 8 + MySQL em `php/`, respondendo as rotas usadas pelo frontend.
-- **Backend legado:** Django REST em `backend/`, mantido como referencia historica e alternativa tecnica, mas nao e mais o fluxo principal de subida local.
 - **Execucao local atual:** frontend na porta `5520`; backend PHP/MySQL na porta `8020`.
 - **Persistencia local atual:** MySQL no banco `cps_academy`; `php/.env` fica local e ignorado pelo Git.
 - **Execucao recomendada:** Docker Compose com containers `mysql`, `backend` e `frontend`.
@@ -31,7 +30,7 @@ Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo vi
 
 ### Objetivo
 
-Foi criada uma estrutura Docker para subir o projeto com um comando so, evitando conflitos de Node, PHP, MySQL, PATH do Windows e ambiente virtual Python. O comando recomendado passa a ser:
+Foi criada uma estrutura Docker para subir o projeto com um comando so, evitando conflitos de Node, PHP, MySQL e PATH do Windows. O comando recomendado passa a ser:
 
 ```powershell
 docker compose up --build
@@ -60,7 +59,7 @@ O banco criado pelo Docker e local e gratuito para desenvolvimento. Ele usa MySQ
 9. `php/app.php` passou a carregar `php/.env.example` antes de `php/.env`, garantindo que o `.env` local sobrescreva o modelo.
 10. `php/app.php` passou a criar permissao MySQL tambem para `%`, alem de `localhost` e host configurado, deixando a conexao entre containers mais robusta.
 
-### Segurança e isolamento
+### SeguranÃ§a e isolamento
 
 O MySQL nao foi publicado em porta da maquina host no `docker-compose.yml`; ele fica acessivel apenas pela rede interna do Docker. O frontend continua em `5520` e o backend em `8020`, que sao as unicas portas publicadas para uso local no navegador.
 
@@ -121,6 +120,126 @@ O banco fica interno na rede Docker e e acessado apenas pelo backend.
 
 A chave `APP_ENCRYPTION_KEY` local existe no exemplo para facilitar o TCC e permitir que o projeto suba com um comando. Em producao, essa chave deve ser trocada e armazenada como segredo do provedor. Se a chave for perdida, dados criptografados e videos nao poderao ser recuperados.
 
+## Registro de boas praticas: validacao dupla no frontend e backend
+
+### Motivo
+
+Foi solicitado revisar a estrutura do projeto com foco em boas praticas, codigo mais limpo e uma checagem dupla para impedir que entradas maliciosas do usuario cheguem ao banco de dados. O risco principal era deixar cada tela validar campos de um jeito diferente, ou confiar apenas no frontend. Frontend melhora a experiencia do usuario, mas nao e barreira de seguranca suficiente, porque qualquer pessoa pode chamar a API diretamente por ferramentas externas.
+
+### Causa tecnica do risco
+
+O banco ja estava protegido contra SQL Injection por usar PDO com prepared statements no backend PHP, ou seja, valores de usuario nao eram concatenados diretamente em SQL. Mesmo assim, ainda havia risco de dados ruins ou perigosos entrarem no sistema, principalmente textos com HTML/JavaScript em duvidas, respostas, nomes, descricoes, legendas e feedbacks. Esse tipo de entrada poderia gerar problemas futuros de XSS, poluir o banco, quebrar telas ou dificultar manutencao.
+
+### O que foi feito no frontend
+
+1. Foi criado `js/validation.js` como camada central de validacao e limpeza de entradas.
+2. Essa camada bloqueia tags e padroes perigosos como `<script>`, `iframe`, `svg`, eventos `onerror=`, `javascript:` e `data:text/html`.
+3. Textos passam por normalizacao de espacos e remocao de caracteres de controle.
+4. Foram criadas funcoes reutilizaveis para e-mail, senha, nome, URL, numero, escolha em select, imagem e video.
+5. `js/login.js` passou a validar e-mail e senha antes de enviar login.
+6. `js/api.js` passou a validar dados antes de chamar endpoints de progresso, aulas, legendas, suporte e respostas.
+7. `js/professor.js` passou a validar publicacao de aula, upload de video, legendas, respostas de suporte, notas e feedbacks.
+8. `js/pagina3.js` passou a validar assunto e mensagem da duvida do aluno.
+9. `js/account.js` passou a validar nome, sobrenome e avatar do usuario.
+10. As paginas HTML passaram a carregar `js/validation.js` antes dos scripts que usam validacao.
+11. Campos HTML receberam `maxlength`, `required`, `min`, `max` e tipos mais adequados onde fazia sentido.
+
+### O que foi feito no backend
+
+1. `php/app.php` recebeu funcoes centrais de limpeza e validacao: texto, e-mail, senha, nome, URL e avatar.
+2. Login passou a limpar e validar e-mail/senha antes de consultar credenciais.
+3. Atualizacao de perfil passou a validar nome, sobrenome e avatar.
+4. Chamados de suporte passaram a limitar assunto e mensagem, recusando conteudo perigoso.
+5. Respostas de suporte passaram a validar conteudo antes de gravar.
+6. Avaliacoes passaram a validar nota numerica entre 0 e 10 e limitar feedback.
+7. Publicacao de aulas passou a validar curso, topico, titulo, descricao, legenda e URL.
+8. Atualizacao de legendas passou a limitar tamanho e bloquear marcacoes perigosas.
+9. O backend continua sendo a validacao obrigatoria. O frontend ajuda o usuario, mas a API e quem decide se grava ou recusa.
+
+### Por que isso segue boas praticas
+
+- A validacao ficou centralizada, reduzindo codigo repetido e regras diferentes entre telas.
+- A checagem existe nos dois lados: navegador e servidor.
+- O banco permanece protegido por prepared statements.
+- Dados sensiveis continuam criptografados antes de gravar.
+- O MySQL continua sem porta publica no Docker Compose, acessivel apenas pelo backend.
+- As mensagens de erro ficaram mais claras para o usuario sem expor detalhes internos.
+- Nao foi bloqueado texto tecnico normal, como palavras SQL em perguntas de alunos, porque o projeto ensina programacao e banco de dados. O bloqueio mira markup executavel e padroes perigosos.
+
+### Validacoes realizadas em 10/08/2026
+
+- `php -l php/app.php` executado sem erro.
+- `php -l php/public/index.php` executado sem erro.
+- `php -l php/setup-database.php` executado sem erro.
+- `npm.cmd run check:js` executado sem erro, incluindo `js/validation.js`.
+- `docker compose up --build -d` reconstruiu as imagens e iniciou `mysql`, `backend` e `frontend`.
+- Frontend testado em `http://127.0.0.1:5520/html/site.html` com resposta HTTP 200.
+- Backend testado em `http://127.0.0.1:8020/api/docs/` com resposta HTTP 200.
+- `js/validation.js` testado via servidor frontend com resposta HTTP 200.
+- Login do aluno `aluno.cps@etec.sp.gov.br` com senha `2026` testado com sucesso.
+- Tentativa de criar chamado com `<script>alert(1)</script>` no assunto foi recusada pelo backend com HTTP 400.
+
+### Resultado
+
+O projeto agora tem uma camada de validacao mais profissional. O usuario recebe aviso antes de enviar dados ruins pelo frontend, e o backend tambem barra entradas perigosas caso alguem tente ignorar a tela e chamar a API diretamente. Isso reduz risco de XSS, sujeira no banco e falhas futuras de manutencao, mantendo o codigo mais organizado para outros programadores do grupo.
+
+## Registro de atualizacao dos documentos
+
+### Objetivo
+
+Foi solicitado manter armazenado nos documentos tudo o que foi feito ate agora, para que outros integrantes do grupo possam baixar o projeto, entender a arquitetura atual e subir frontend, backend e banco sem depender da conversa original.
+
+### Documentos atualizados
+
+1. `README.md` passou a explicar o estado atual do projeto, Docker, portas, comandos, usuarios demo, validacao dupla e checagens antes de enviar ao GitHub.
+2. `SEGURANCA_AUDITORIA.md` passou a registrar os controles de seguranca ja aplicados, os testes manuais executados, a validacao dupla e os riscos que ainda impedem considerar o projeto pronto para producao real.
+3. `database/README.md` passou a explicar melhor o MySQL em Docker, volume `mysql_data`, isolamento de rede, criptografia, fluxo correto de acesso e cuidados para producao.
+4. `php/README.md` passou a documentar que o backend PHP/MySQL e o caminho principal, como subir com Docker/manual, como funciona a validacao dupla e quais checagens devem ser feitas antes de publicar alteracoes.
+5. `ANALISE_DETALHADA_PROJETO.md` recebeu o registro completo do motivo, causa tecnica, arquivos alterados, validacoes feitas e resultado da correcao.
+6. `BOAS_PRATICAS_CODIGO.md` foi criado para concentrar regras de codigo limpo, manutencao, validacao dupla, uso seguro de `innerHTML`, padroes de backend PHP, frontend JavaScript, CSS, Docker e checklist antes de enviar alteracoes ao GitHub.
+
+### Estado documentado
+
+- Docker Compose sobe `mysql`, `backend`, `frontend` e a rede interna automaticamente.
+- Frontend fica em `http://127.0.0.1:5520/html/site.html`.
+- Backend fica em `http://127.0.0.1:8020/api/docs/`.
+- MySQL nao publica porta para o usuario final.
+- Usuario aluno demo: `aluno.cps@etec.sp.gov.br` / `2026`.
+- Usuario professor demo: `professor.cps@etec.sp.gov.br` / `etec2026`.
+- Validacao dupla foi adicionada no frontend e backend.
+- Dados sensiveis e videos de upload continuam criptografados.
+- O projeto ainda precisa de HTTPS, cookie `HttpOnly`, backup e varredura de upload antes de producao real.
+
+## Registro de boas praticas: guia de codigo limpo
+
+### Motivo
+
+Foi solicitado avaliar se ainda havia algo a modificar nos documentos de boas praticas de programacao e codigo limpo. A analise mostrou que o projeto ja tinha registros de seguranca e arquitetura, mas ainda nao tinha um guia dedicado para orientar outros programadores do grupo durante novas alteracoes.
+
+### O que foi feito
+
+Foi criado `BOAS_PRATICAS_CODIGO.md` com regras praticas para:
+
+- Manter a arquitetura oficial em frontend HTML/CSS/JS, backend PHP e MySQL.
+- Evitar retorno acidental para Python/Django no backend.
+- Centralizar validacoes no frontend com `js/validation.js`.
+- Manter validacao obrigatoria no backend PHP.
+- Usar PDO com prepared statements em qualquer consulta com dados do usuario.
+- Evitar XSS ao usar `innerHTML`.
+- Definir checklist antes de enviar alteracoes ao GitHub.
+- Registrar pontos de refatoracao futura para arquivos grandes.
+
+### Pontos encontrados para refatoracao futura
+
+Os maiores pontos de atencao de codigo limpo sao:
+
+- `php/app.php`, por concentrar muitas responsabilidades do backend.
+- `js/pagina3.js`, por misturar player, progresso, legendas, suporte e UI.
+- `js/professor.js`, por misturar publicacao de aula, suporte, avaliacao e videochamada.
+- CSS grandes como `css/pagina3.css`, `css/site.css`, `css/pagina2.css` e `css/professor.css`.
+
+Esses pontos nao quebram o projeto e nao impedem o Docker de subir. Eles foram documentados como melhorias de manutencao para evitar refatoracoes arriscadas sem necessidade imediata.
+
 ## Registro de migracao: backend PHP + MySQL
 
 ### Causa da mudanca
@@ -160,13 +279,37 @@ Tambem foi corrigido um detalhe importante do MySQL no Windows: dependendo da co
 
 ### Conclusao da migracao
 
-O projeto agora tem um caminho principal de backend em PHP + MySQL, mais alinhado com a decisao de usar MySQL e futuramente Docker. A pasta Django fica preservada como legado, mas outro membro do grupo deve seguir o README atual e usar os scripts PHP/MySQL para subir o projeto sem depender de Python ou ambiente virtual.
+O projeto agora tem um caminho principal de backend em PHP + MySQL, mais alinhado com a decisao de usar MySQL e Docker. A pasta Django foi removida depois da migracao para evitar que outro membro do grupo tente subir o backend antigo por engano. O README atual e os scripts PHP/MySQL sao a referencia correta para subir o projeto.
+
+## Registro de remocao: backend Python/Django
+
+### Motivo
+
+Foi solicitado apagar a estrutura antiga em Python/Django depois que o backend principal passou a ser PHP + MySQL. A remocao reduz confusao para outros integrantes do grupo, evita manutencao duplicada e elimina arquivos locais pesados como ambiente virtual e banco SQLite antigo.
+
+### O que foi removido
+
+- Pasta `backend/`.
+- Arquivos Django versionados como `manage.py`, `config/`, `apps/`, `requirements.txt` e `backend/README.md`.
+- Arquivos locais antigos dentro de `backend/`, incluindo `.venv/`, `.env` e `db.sqlite3`.
+
+### Impacto
+
+Nao quebra o fluxo atual do projeto, porque:
+
+- `docker-compose.yml` usa `docker/php/Dockerfile`.
+- O backend em execucao fica em `php/app.php`.
+- O entrypoint publico fica em `php/public/index.php`.
+- O setup do banco fica em `php/setup-database.php`.
+- Os scripts atuais usam PHP/MySQL.
+
+O unico impacto e que o backend Django antigo deixa de existir como backup historico. A partir desta limpeza, qualquer nova funcionalidade de backend deve ser implementada no PHP.
 
 ## Raiz do projeto
 
 ### `.gitignore`
 
-Define o que nao deve ser versionado: `node_modules/`, `tools/`, `.codex-checks/`, `.codex-run/`, `dados-importantes/`, `.agents/`, `.runtime-logs/`, `backend/media/`, `backend/.venv/`, `backend/db.sqlite3`, `php/.env`, `php/public/uploads/`, `.env`, logs e caches Python. Esta correto para proteger dependencias, banco local, uploads e segredos.
+Define o que nao deve ser versionado: `node_modules/`, `tools/`, `.codex-checks/`, `.codex-run/`, `dados-importantes/`, `.agents/`, `.runtime-logs/`, `php/.env`, `php/public/uploads/`, `php/storage/`, `.env` e logs. Esta correto para proteger dependencias, banco local, uploads e segredos.
 
 ### `index.html`
 
@@ -189,15 +332,15 @@ Trava as dependencias NPM, basicamente `http-server` e suas dependencias transit
 
 ### `.vercelignore`
 
-Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `backend/.venv/`, banco local, `.env`, `backend/media/`, `php/.env`, `php/public/uploads/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
+Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `.env`, `php/.env`, `php/public/uploads/`, `php/storage/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
 
 ### `.netlifyignore`
 
-Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, caches Python, banco SQLite, `.env`, `php/.env`, uploads e logs.
+Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, `.env`, `php/.env`, uploads e logs.
 
 ### `.dockerignore`
 
-Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, `backend/media/`, `php/.env`, `php/public/uploads/`, caches e logs.
+Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `php/.env`, `php/public/uploads/`, `php/storage/`, caches e logs.
 
 ### `scripts/secure-static-server.js`
 
@@ -205,7 +348,7 @@ Servidor estatico seguro do frontend. Atende somente `html/`, `css/`, `js/`, `as
 
 ### `rodar-projeto.bat`
 
-Atalho Windows para abrir duas janelas: backend PHP/MySQL em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local e nao depende mais de `backend/.venv`.
+Atalho Windows para abrir duas janelas: backend PHP/MySQL em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local e nao depende de Python.
 
 ### `rodar-projeto.ps1`
 
@@ -214,14 +357,6 @@ Script principal chamado pelo `rodar-projeto.bat`. Ele normaliza a variavel de a
 ### `abrir-vscode.bat`
 
 Atalho para abrir a pasta no VS Code. Tenta usar `code` no PATH e, se nao encontrar, tenta `Code.exe` em `%LOCALAPPDATA%`. E puramente operacional.
-
-### `usar-node-local.bat`
-
-Atalho para abrir um terminal com Node local. Antes ele alterava `PATH` diretamente no Batch, o que podia manter ou agravar a duplicidade `Path`/`PATH`. Agora ele delega para `scripts/usar-node-local.ps1`, que limpa as duas variaveis do processo e recria apenas `Path`.
-
-### `scripts/usar-node-local.ps1`
-
-Script adicionado para preparar o Node local com seguranca no Windows. Ele monta o PATH do processo com `tools\node` e o valor atual, remove `Path` e `PATH`, e recria somente `Path`. Depois abre `cmd` mostrando as versoes de Node e NPM.
 
 ## Registro de incidente: conflito `Path`/`PATH` no deploy
 
@@ -235,31 +370,24 @@ A varredura completa nao encontrou arquivos duplicados por case, ou seja, nao ha
 
 No Windows, nomes de variaveis de ambiente nao diferenciam maiusculas/minusculas na pratica, mas algumas ferramentas multiplataforma, principalmente Node, NPM e ferramentas de deploy, enxergam as duas chaves separadas. O Node confirmou o ambiente duplicado ao listar `PATH,Path` em `process.env`. Isso pode causar erro de conflito ao executar scripts, instalar dependencias, empacotar ou enviar o projeto.
 
-Tambem foi identificado um risco paralelo de deploy: a pasta do projeto continha itens locais grandes ou sensiveis, como `tools/`, `backend/.venv/`, `backend/.env`, `backend/db.sqlite3`, caches e arquivos gerados. O `.gitignore` ja protegia varios desses itens no Git, mas uploads por pasta/zip ou plataformas especificas podem precisar de ignores proprios.
+Tambem foi identificado um risco paralelo de deploy: a pasta do projeto continha itens locais grandes ou sensiveis, como `tools/`, caches e arquivos gerados. O `.gitignore` ja protegia varios desses itens no Git, mas uploads por pasta/zip ou plataformas especificas podem precisar de ignores proprios.
 
-Apos o teste de login, tambem foi identificado que o banco local estava sem os usuarios demo. O comando `seed_demo_data` foi executado para recriar aluno e professor com as senhas definidas no ambiente. Para o grupo baixar o projeto com menos atrito, `backend/.env.example` passou a trazer SQLite como banco local padrao e senhas demo conhecidas: aluno `2026` e professor `etec2026`.
+Apos o teste de login, tambem foi identificado que o banco local estava sem os usuarios demo. Esse problema foi resolvido no fluxo atual pelo setup PHP/MySQL, que recria aluno e professor com as senhas demo conhecidas: aluno `2026` e professor `etec2026`.
 
 ### O que foi corrigido
 
 1. `rodar-projeto.ps1` passou a limpar o ambiente do processo removendo `Path` e `PATH` e recriando apenas `Path`.
 2. `rodar-projeto.ps1` passou a iniciar o frontend pelo `node.exe` diretamente, usando `node scripts/secure-static-server.js`, reduzindo a chance de o `npm` herdar o ambiente duplicado.
-3. `usar-node-local.bat` deixou de modificar `PATH` diretamente.
-4. `scripts/usar-node-local.ps1` foi criado para preparar o terminal com Node local e normalizar `Path`/`PATH`.
-5. `.vercelignore`, `.netlifyignore` e `.dockerignore` foram adicionados para impedir que deploys enviem dependencias locais, ambiente virtual, banco local, `.env`, uploads, caches e logs.
-6. `backend/.env.example` foi ajustado para usar SQLite por padrao em desenvolvimento local, evitando depender de MySQL para o primeiro teste.
-7. `README.md` e `backend/README.md` passaram a documentar como criar `.env`, instalar dependencias, rodar migrations, criar dados demo e subir backend/frontend.
+3. `.vercelignore`, `.netlifyignore` e `.dockerignore` foram adicionados para impedir que deploys enviem dependencias locais, `.env`, uploads, caches e logs.
+4. `README.md` passou a documentar o fluxo atual com Docker e PHP/MySQL.
 
 ### Arquivos envolvidos na correcao
 
 - `rodar-projeto.ps1`
-- `usar-node-local.bat`
-- `scripts/usar-node-local.ps1`
 - `.vercelignore`
 - `.netlifyignore`
 - `.dockerignore`
-- `backend/.env.example`
 - `README.md`
-- `backend/README.md`
 
 ### Validacoes realizadas
 
@@ -268,7 +396,6 @@ Apos o teste de login, tambem foi identificado que o banco local estava sem os u
 - Checagem do ambiente apos a rotina de limpeza: restou apenas `Path`.
 - Checagem de sintaxe PowerShell: OK.
 - Checagem de sintaxe JavaScript com `node --check`: OK.
-- Checagem Django com `manage.py check`: OK, sem issues.
 - Simulacao de pacote limpo de deploy: cerca de 110 arquivos e 20.7 MB, sem `tools/`, `.venv`, `.env`, banco local e caches.
 - Login demo testado na API em `127.0.0.1:8020`: aluno e professor retornaram HTTP 200.
 
@@ -276,15 +403,39 @@ Apos o teste de login, tambem foi identificado que o banco local estava sem os u
 
 O erro nao era uma colisao real de arquivos `path/PATH`. A causa era a duplicidade da variavel de ambiente `Path`/`PATH` no Windows, somada ao risco de empacotamento de arquivos locais que nao deveriam ir para producao. A correcao normaliza o ambiente antes de executar Node/NPM, documenta ignores especificos para deploy e deixa o projeto mais previsivel para outro integrante baixar, instalar dependencias e subir backend/frontend.
 
-### `teclado login.jpg`
+## Registro de limpeza: arquivos inutilizados removidos
 
-Imagem grande de teclado na raiz, com cerca de 1,3 MB. Nao encontrei referencia direta a ela no HTML/CSS/JS atual. Parece asset antigo ou versao de trabalho. Pode ser movida para `assets/arquivo-morto/` ou removida se nao for necessaria.
+### Motivo
+
+Foi solicitado limpar a pasta do projeto e excluir o que nao fosse mais usado. A limpeza focou em remover instaladores, logs antigos, pagina de teste local, runtime local substituido pelo Docker e assets sem referencia no HTML/CSS/JS.
+
+### O que foi removido
+
+- `.codex-installers/`: instaladores baixados localmente.
+- `.runtime-logs/`: logs e PIDs antigos de execucao local.
+- `html/mobile-test.html`: pagina utilitaria de teste local, sem uso no fluxo atual.
+- `teclado login.jpg`: imagem solta na raiz, sem referencia no projeto.
+- `assets/teclado-gamer-cps-academy*.png`
+- `assets/teclado-gamer-cps-academy.svg`
+- `assets/teclado-gamer-original-extraido.png`
+- `assets/teclado-gamer-roxo-azul*.png`
+- `usar-node-local.bat` e `scripts/usar-node-local.ps1`, porque o runtime local em `tools/node` foi removido.
+- Runtimes locais dentro de `tools/`, como PHP, MySQL, phpMyAdmin, Composer e scripts locais de start/stop MySQL.
+
+### O que foi preservado por seguranca
+
+- `php/.env`: pode conter chave de criptografia necessaria para recuperar dados e videos locais.
+- `tools/mysql-data`: pode conter banco MySQL local antigo. Apagar essa pasta pode destruir dados locais.
+
+### Resultado
+
+O projeto fica mais limpo e alinhado ao fluxo atual com Docker. A pasta `assets/` agora mantem apenas o arquivo usado pelo login, e `videos/`/`vendor/` foram preservados porque sao referenciados pelo frontend.
 
 ## Configuracao do VS Code
 
 ### `.vscode/settings.json`
 
-Define UTF-8 e configura o Live Server na raiz e porta `5520`. A injecao manual de `tools\node` no PATH foi removida para evitar duplicidade `Path`/`PATH` no terminal integrado do Windows.
+Define UTF-8 e configura o Live Server na raiz e porta `5520`. A injecao manual de runtime local foi removida para evitar duplicidade `Path`/`PATH` no terminal integrado do Windows.
 
 ### `.vscode/tasks.json`
 
@@ -364,14 +515,6 @@ Pontos importantes:
 - Com API disponivel, `professor.js` substitui/lista tickets reais.
 - O modo videochamada e apenas estado visual local; nao cria sala real.
 - Formularios estaticos servem como fallback visual.
-
-### `html/mobile-test.html`
-
-Pagina utilitaria de teste local. Se estiver em `localhost`, injeta uma sessao fake de aluno no `localStorage` e redireciona para `site.html`; se nao estiver em host local, redireciona para login.
-
-Ponto de atencao:
-
-- Deve permanecer restrita a desenvolvimento. Ela e segura o bastante por checar host local, mas nao deveria ser publicada como rota publica em producao.
 
 ## JavaScript
 
@@ -495,7 +638,7 @@ Pontos de atencao:
 
 - Avaliacao ainda e local, nao chama `/teaching/assessments/`.
 - Videochamada e simulacao visual.
-- Publicacao por upload depende da robustez do backend/transcode.
+- Publicacao por upload depende da robustez do backend PHP, da criptografia e do armazenamento privado.
 
 ### `js/performance.js`
 
@@ -648,37 +791,7 @@ Ponto de atencao:
 
 Imagem real usada no fundo do login. Arquivo grande, cerca de 2,5 MB. Funciona visualmente, mas poderia ser otimizado para web.
 
-### `assets/teclado-gamer-cps-academy.png`
-
-Imagem de teclado nao referenciada no site atual. Provavel asset de design/experimento.
-
-### `assets/teclado-gamer-cps-academy.svg`
-
-SVG grande, cerca de 1,6 MB, nao referenciado. Para SVG, e pesado. Deve ser mantido apenas se for fonte visual editavel necessaria.
-
-### `assets/teclado-gamer-cps-academy-fundo-v2.png`
-
-Imagem nao usada atualmente. Parece variacao com fundo.
-
-### `assets/teclado-gamer-cps-academy-site-colors-v3.png`
-
-Imagem nao usada atualmente. Parece tentativa de adequar a paleta do site.
-
-### `assets/teclado-gamer-cps-academy-wine-rose-v4.png`
-
-Imagem nao usada atualmente. Parece versao da identidade vinho/rose.
-
-### `assets/teclado-gamer-original-extraido.png`
-
-Imagem nao usada atualmente. Provavel extracao original do teclado.
-
-### `assets/teclado-gamer-roxo-azul-claro-v6.png`
-
-Imagem nao usada atualmente. Provavel variacao azul/roxo.
-
-### `assets/teclado-gamer-roxo-azul-v5.png`
-
-Imagem nao usada atualmente. Provavel variacao azul/roxo mais escura.
+As outras variacoes de teclado foram removidas porque nao tinham referencia no HTML/CSS/JS atual.
 
 ### `videos/hero-tech-poster.png`
 
@@ -686,7 +799,7 @@ Poster do video da hero na landing. Usado em `site.html` e CSS. Tamanho razoavel
 
 ### `videos/hero-tech-web.mp4`
 
-Video decorativo da hero. Carregado preguiçosamente por `performance.js`. Tamanho por volta de 1 MB, bom para video de fundo.
+Video decorativo da hero. Carregado preguiÃ§osamente por `performance.js`. Tamanho por volta de 1 MB, bom para video de fundo.
 
 ### `videos/lua-1-poster.jpg`
 
@@ -761,7 +874,7 @@ Script Windows para preparar o MySQL local. Ele:
 
 - Cria `php/.env` a partir de `php/.env.example`, se ainda nao existir.
 - Verifica a porta `3306` por conexao TCP.
-- Inicia `tools/start-mysql.ps1` se o MySQL local ainda nao estiver ativo.
+- Exige MySQL local ativo quando o fluxo manual sem Docker for usado.
 - Executa `php/setup-database.php`.
 
 ### `scripts/start-php-backend.ps1`
@@ -772,347 +885,38 @@ Ponto importante:
 
 - A janela fica ocupada enquanto o backend estiver ligado. Para parar, use `CTRL + C`.
 
-## Backend legado Django: arquivos principais
+## Backend Python/Django removido da estrutura atual
 
-### `backend/.gitignore`
+A antiga pasta `backend/` foi removida depois que o backend principal passou a ser PHP + MySQL. Essa remocao inclui o projeto Django, o ambiente virtual local, o banco SQLite antigo e a documentacao especifica do backend legado.
 
-Ignora `.env`, `.venv/`, `db.sqlite3`, caches Python e relatorios de cobertura. Correto para backend Django local.
-
-### `backend/.env.example`
-
-Modelo de variaveis de ambiente. Agora usa SQLite como padrao local para facilitar a primeira execucao por outros integrantes do grupo. Tambem documenta debug, secret key, hosts, CORS, senhas demo de seed, producao, MySQL opcional, throttle e limites de upload.
-
-Ponto forte:
-
-- Tem orientacao clara para producao.
-
-### `backend/README.md`
-
-Documenta a API CPS Academy: estrutura, execucao local, autenticacao, endpoints e seguranca. E util, mas alguns acentos podem aparecer estranhos em terminais mal configurados; o arquivo em si esta em UTF-8.
-
-### `backend/requirements.txt`
-
-Dependencias Python: Django 6, DRF, CORS headers, drf-spectacular e imageio-ffmpeg. E enxuto e coerente.
-
-### `backend/manage.py`
-
-Entrypoint padrao do Django. Define `DJANGO_SETTINGS_MODULE=config.settings`.
-
-### `backend/config/settings.py`
-
-Configuracao central do Django. Define apps, middleware, banco, auth user customizado, DRF token auth, throttling, CORS, media, static, upload de video e hardening basico para producao.
-
-Pontos fortes:
-
-- Usa variaveis de ambiente.
-- Tem `DEBUG=false` com cookies seguros, HSTS e SSL redirect.
-- CORS local esta alinhado com frontend.
-
-Ponto de atencao:
-
-- `SECRET_KEY` tem fallback inseguro para desenvolvimento; correto localmente, mas producao exige `.env`.
-
-### `backend/config/urls.py`
-
-Rotas globais:
-
-- Admin.
-- Auth.
-- Learning.
-- Teaching.
-- OpenAPI schema.
-- Swagger docs.
-- Media em DEBUG.
-
-### `backend/config/asgi.py`
-
-Entrypoint ASGI padrao.
-
-### `backend/config/wsgi.py`
-
-Entrypoint WSGI padrao.
-
-### `backend/config/__init__.py`
-
-Marca `config` como pacote Python. Sem logica.
-
-## Backend legado Django: app `accounts`
-
-### `backend/apps/accounts/models.py`
-
-Define usuario customizado com email como login e papel `student`/`teacher`. Remove `username`, usa `UserManager`, define `full_name`, `is_teacher` e `is_student`.
-
-Ponto forte:
-
-- Modelo simples e alinhado ao dominio.
-
-### `backend/apps/accounts/serializers.py`
-
-Serializers de usuario, usuario publico, registro, login e resposta auth. Valida senha com validadores Django. O cadastro publico deixa `role` read-only, impedindo auto-criacao de professor.
-
-### `backend/apps/accounts/views.py`
-
-Endpoints:
-
-- Register.
-- Login.
-- Logout.
-- Me.
-
-Ponto forte:
-
-- `auth_payload` apaga tokens antigos e cria token novo, reduzindo sessoes antigas.
-
-### `backend/apps/accounts/urls.py`
-
-Mapeia `register/`, `login/`, `logout/`, `me/`.
-
-### `backend/apps/accounts/admin.py`
-
-Configura admin do usuario customizado. Lista email, nome, papel e staff. Permite criar usuarios com email e papel.
-
-### `backend/apps/accounts/apps.py`
-
-Config do app `apps.accounts`, nome "Contas".
-
-### `backend/apps/accounts/tests.py`
-
-Testa registro seguro, login invalido, rotacao de token e logout. Boa cobertura para o fluxo principal de autenticacao.
-
-### `backend/apps/accounts/__init__.py`
-
-Marcador de pacote. Sem logica.
-
-### `backend/apps/accounts/migrations/0001_initial.py`
-
-Migration inicial do usuario customizado.
-
-### `backend/apps/accounts/migrations/__init__.py`
-
-Marcador de pacote de migrations.
-
-## Backend legado Django: app `learning`
-
-### `backend/apps/learning/models.py`
-
-Modela a parte central do LMS:
-
-- `Category`
-- `Course`
-- `CourseModule`
-- `Lesson`
-- `CourseEnrollment`
-- `LessonProgress`
-
-Pontos fortes:
-
-- Constraints para posicao unica de modulo/aula.
-- Separacao clara entre curso, modulo e aula.
-- Progresso associado a matricula.
-
-### `backend/apps/learning/serializers.py`
-
-Serializa categorias, aulas, cursos, modulos, progresso e matriculas. Tambem valida upload de video e cria aulas.
-
-Pontos fortes:
-
-- `PublicUserSerializer` evita expor email do instrutor em dados publicos.
-- Valida extensao, content-type e tamanho de video.
-- Calcula progresso por aulas publicadas com video.
-
-Ponto de atencao:
-
-- Transcode acontece no `create`; se falhar, precisa tratamento transacional/limpeza.
-
-### `backend/apps/learning/views.py`
-
-ViewSets de categoria, curso, matricula e aula. Define permissoes por acao.
-
-Pontos fortes:
-
-- Catalogo publico apenas mostra cursos publicados.
-- Professor so gerencia seus cursos/aulas.
-- Aluno precisa se matricular para registrar progresso.
-
-### `backend/apps/learning/permissions.py`
-
-Permissoes `IsStudent` e `IsTeacher`. Simples, claras e reutilizadas tambem em `teaching`.
-
-### `backend/apps/learning/video_processing.py`
-
-Helper para detectar necessidade de transcode e converter video para MP4 H.264/AAC com `imageio-ffmpeg`.
-
-Pontos fortes:
-
-- Gera arquivo mais compativel com navegador.
-- Usa `+faststart`.
-
-Pontos de atencao:
-
-- Chamada e sincrona; uploads grandes podem travar requisicao.
-- Erros viram `RuntimeError`.
-
-### `backend/apps/learning/urls.py`
-
-Registra rotas via `DefaultRouter`: categorias, cursos, matriculas e aulas.
-
-### `backend/apps/learning/admin.py`
-
-Admin para categorias, cursos, aulas, matriculas e progresso. Inclui inline de modulos em cursos.
-
-### `backend/apps/learning/apps.py`
-
-Config do app `apps.learning`, nome "Aprendizagem".
-
-### `backend/apps/learning/tests.py`
-
-Testes de matricula, progresso, ordenacao por progresso, permissao de curso, publicacao de aula, privacidade de email, upload invalido, listagem de aulas do professor e exclusao.
-
-Ponto forte:
-
-- E a melhor cobertura de testes do projeto.
-
-### `backend/apps/learning/management/commands/seed_demo_data.py`
-
-Popula dados de desenvolvimento: professor, aluno, categorias, 9 cursos, modulos e matriculas. Exige senhas por variavel de ambiente e so roda com `DEBUG=true`.
-
-Ponto de atencao:
-
-- As aulas base sao criadas com `published=False`; uma instalacao nova pode parecer sem aulas publicadas.
-
-### `backend/apps/learning/management/commands/transcode_lesson_videos.py`
-
-Comando para transcodificar videos ja enviados. Aceita `--force`.
-
-### `backend/apps/learning/__init__.py`
-
-Marcador de pacote.
-
-### `backend/apps/learning/management/__init__.py`
-
-Marcador de pacote para comandos Django.
-
-### `backend/apps/learning/management/commands/__init__.py`
-
-Marcador de pacote para comandos.
-
-### `backend/apps/learning/migrations/0001_initial.py`
-
-Migration inicial de categorias, cursos, modulos, aulas, matriculas e progresso.
-
-### `backend/apps/learning/migrations/0002_lesson_video_file.py`
-
-Adiciona campo `video_file` em `Lesson`.
-
-### `backend/apps/learning/migrations/0003_lesson_created_by.py`
-
-Adiciona `created_by` na aula, permitindo saber qual professor publicou.
-
-### `backend/apps/learning/migrations/__init__.py`
-
-Marcador de pacote de migrations.
-
-## Backend legado Django: app `teaching`
-
-### `backend/apps/teaching/models.py`
-
-Modela fluxo pedagogico:
-
-- `Assessment`: nota e feedback por aluno/curso/professor.
-- `SupportTicket`: chamado do aluno.
-- `SupportMessage`: mensagens no chamado.
-
-Pontos fortes:
-
-- Assessment tem score limitado de 0 a 10.
-- Ticket tem status claro.
-
-### `backend/apps/teaching/serializers.py`
-
-Serializers de avaliacao, ticket e mensagem. Usa `UserSerializer` completo para aluno/professor em algumas respostas.
-
-Ponto de atencao:
-
-- Em tickets/assessments autenticados, expor email pode ser aceitavel internamente, mas vale revisar se aluno deve ver dados completos de professor/aluno.
-
-### `backend/apps/teaching/views.py`
-
-ViewSets de avaliacao e suporte. Regras:
-
-- Professor cria/edita avaliacoes.
-- Aluno ve suas avaliacoes.
-- Professor ve tickets do seu curso, tickets atribuidos ou tickets sem curso.
-- Aluno cria tickets e ve os seus.
-- Professor responde e assume ticket.
-
-Ponto forte:
-
-- Regras de acesso sao bem pensadas para multi-perfil.
-
-### `backend/apps/teaching/urls.py`
-
-Registra rotas de `assessments` e `support-tickets`.
-
-### `backend/apps/teaching/admin.py`
-
-Admin para avaliacoes e tickets, com mensagens inline.
-
-### `backend/apps/teaching/apps.py`
-
-Config do app `apps.teaching`, nome "Gestao pedagogica".
-
-### `backend/apps/teaching/tests.py`
-
-Testa professor assumindo/respondendo ticket e isolamento de ticket de outro curso. Boa cobertura do risco principal.
-
-### `backend/apps/teaching/__init__.py`
-
-Marcador de pacote.
-
-### `backend/apps/teaching/migrations/0001_initial.py`
-
-Migration inicial de assessments, support tickets e messages.
-
-### `backend/apps/teaching/migrations/__init__.py`
-
-Marcador de pacote de migrations.
-
-## Backend legado Django: pacote `apps`
-
-### `backend/apps/__init__.py`
-
-Marcador do pacote raiz `apps`. Sem logica.
+O codigo atual de backend fica em `php/`. O Docker, os scripts manuais e a documentacao principal devem apontar apenas para PHP/MySQL.
 
 ## Banco e midia local
 
-### `backend/db.sqlite3`
+### Volume Docker `mysql_data`
 
-Banco local de desenvolvimento, ignorado pelo Git. No estado analisado havia:
+Banco MySQL local usado pelo fluxo atual do projeto. Ele guarda o banco `cps_academy` e fica persistido em volume Docker. Parar os containers com `docker compose down` nao apaga os dados.
 
-- 2 usuarios.
-- 3 categorias.
-- 9 cursos publicados.
-- 40 modulos.
-- 16 aulas.
-- 1 aula publicada com video.
-- 9 matriculas.
-- 1 chamado de suporte.
+Para recriar o banco do zero:
 
-Nao deve ser publicado.
+```powershell
+docker compose down -v
+docker compose up --build
+```
 
-### `backend/media/`
+### Volume Docker `php_private_storage`
 
-Uploads locais. No estado analisado havia um video em `backend/media/lessons/videos/`. Deve ser tratado como dado runtime, nao codigo-fonte.
+Volume usado pelo backend PHP para arquivos privados, principalmente videos enviados por professores. Os videos ficam criptografados e sao servidos por rota autenticada, nao como arquivo publico direto.
+
+### `php/.env`
+
+Arquivo local de ambiente do backend PHP. Deve continuar ignorado pelo Git porque pode conter credenciais, chave de criptografia e configuracoes especificas da maquina.
 
 ## Pastas geradas ou operacionais
 
 ### `node_modules/`
 
 Dependencias NPM instaladas. Nao deve ser analisada como codigo do projeto nem versionada.
-
-### `backend/.venv/`
-
-Ambiente virtual Python. Nao deve ser versionado. Necessario para rodar localmente se os scripts apontam para ele.
 
 ### `.npm-cache/`
 
@@ -1132,18 +936,18 @@ Pasta operacional/local. Esta no `.gitignore`; nao e parte funcional do site.
 
 ### `.git/`
 
-Existe como pasta, mas `git status` indicou que a raiz nao e um repositorio Git valido. Parece pasta incompleta/vazia. Se quiser controle de versao, vale reinicializar corretamente ou corrigir essa estrutura.
+Repositorio Git do projeto. Deve conter apenas codigo-fonte, configuracoes e documentos do projeto, deixando dependencias, uploads, segredos e volumes locais fora do versionamento.
 
 ## Principais lacunas por prioridade
 
-1. Corrigir `pagina2.html` para carregar `api.js` antes de `pagina2.js`.
-2. Ajustar `login.js` para diferenciar credencial invalida de servidor indisponivel.
-3. Integrar `professor-avaliar.html`/`professor.js` ao endpoint real de `assessments`.
-4. Melhorar fluxo de upload/transcode com transacao, tratamento de erro e limpeza de arquivo.
-5. Consolidar CSS, removendo camadas duplicadas e redefinicoes acumuladas.
-6. Otimizar/remover assets de teclado nao usados.
-7. Considerar estrategia mais segura que `localStorage` para token em producao.
-8. Ajustar `seed_demo_data.py` para publicar ao menos algumas aulas demo com video/URL, se o objetivo for demonstracao completa.
+1. Configurar HTTPS obrigatorio antes de producao real.
+2. Trocar `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite` em producao.
+3. Criar rotina de backup e restauracao do MySQL.
+4. Adicionar varredura de malware/virus para uploads de video.
+5. Trocar segredos locais do Docker por segredos reais do provedor em hospedagem.
+6. Consolidar CSS, removendo camadas duplicadas e redefinicoes acumuladas.
+7. Otimizar/remover assets de teclado nao usados.
+8. Criar testes end-to-end cobrindo login, permissoes, suporte, aulas e validacao maliciosa.
 
 ## Conclusao
 

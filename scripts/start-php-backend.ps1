@@ -4,11 +4,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $PhpDir = Join-Path $Root "php"
 $PhpEnv = Join-Path $PhpDir ".env"
 $PhpEnvExample = Join-Path $PhpDir ".env.example"
-$PhpExe = Join-Path $Root "tools\php-8.3.33\php.exe"
-
-if (-not (Test-Path -LiteralPath $PhpExe)) {
-    $PhpExe = "php.exe"
-}
+$PhpExe = "php.exe"
 
 if (-not (Test-Path -LiteralPath $PhpEnv) -and (Test-Path -LiteralPath $PhpEnvExample)) {
     Copy-Item -LiteralPath $PhpEnvExample -Destination $PhpEnv

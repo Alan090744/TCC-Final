@@ -1,12 +1,15 @@
 # Auditoria de seguranca - CPS Academy
 
 Data da auditoria: 2026-08-10
+Ultima atualizacao: 2026-08-10
 
 ## Nota atual
 
 **78% / 100%**
 
-Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker e dos hardenings aplicados, mas ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia e validacao dupla de entradas, mas ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+
+A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, segredo fora do repositorio, varredura de malware em uploads e rotina de backup.
 
 ## O que foi corrigido
 
@@ -26,6 +29,12 @@ Esta nota representa maturidade de seguranca do projeto para uso local/TCC com D
 14. Chamados de suporte agora validam se o usuario tem acesso antes de responder.
 15. Avaliacoes agora validam professor dono do curso e aluno matriculado.
 16. Headers basicos de seguranca foram adicionados ao backend.
+17. Foi criada a camada central `js/validation.js` para validar dados no frontend antes de chamar a API.
+18. `php/app.php` passou a validar e limpar entradas antes de gravar no MySQL.
+19. Foram adicionados limites de tamanho e tipo para e-mail, senha, nome, URL, assunto, mensagem, feedback, legendas, imagem e video.
+20. Entradas com marcacoes perigosas como `<script>`, `iframe`, `svg`, `onerror=`, `javascript:` e `data:text/html` passam a ser recusadas.
+21. Foi validado na pratica que uma tentativa de criar chamado com `<script>alert(1)</script>` recebe HTTP 400 do backend.
+22. `BOAS_PRATICAS_CODIGO.md` foi criado com regras permanentes para validacao dupla, uso seguro de `innerHTML`, prepared statements, criptografia e checklist antes de publicar alteracoes.
 
 ## Riscos ainda existentes
 
@@ -44,12 +53,13 @@ Esta nota representa maturidade de seguranca do projeto para uso local/TCC com D
 8. **Credenciais demo existem por padrao.** Em producao, remova aluno/professor demo ou troque as senhas por segredos fortes.
 9. **Docker Compose usa senhas locais fixas.** Correto para ambiente local, inadequado para producao.
 10. **Nao ha painel administrativo seguro separado.** Professores usam o fluxo atual; administracao real exigiria trilha propria com permissoes mais finas.
+11. **Validacao do frontend nao substitui validacao do backend.** Esse ponto foi mitigado porque o PHP agora valida de novo, mas deve continuar sendo regra permanente do projeto.
 
 ### Baixa prioridade
 
-11. **Nao ha log estruturado/auditoria de acoes.** Seria ideal registrar login, upload, exclusao de aula e respostas de suporte.
-12. **Nao ha testes automatizados completos de permissoes.** Existem validacoes manuais e script de auditoria, mas faltam testes end-to-end.
-13. **Nao ha politica LGPD/documento de privacidade.** Para usuarios reais, precisa informar coleta, finalidade, retencao e exclusao de dados.
+12. **Nao ha log estruturado/auditoria de acoes.** Seria ideal registrar login, upload, exclusao de aula e respostas de suporte.
+13. **Nao ha testes automatizados completos de permissoes.** Existem validacoes manuais e script de auditoria, mas faltam testes end-to-end.
+14. **Nao ha politica LGPD/documento de privacidade.** Para usuarios reais, precisa informar coleta, finalidade, retencao e exclusao de dados.
 
 ## Como rodar o tester de seguranca
 
@@ -61,6 +71,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.p
 
 O script verifica controles estaticos do repositorio e retorna uma nota de 0 a 100.
 
+## Guia de boas praticas
+
+As regras de codigo limpo e manutencao segura estao documentadas em `BOAS_PRATICAS_CODIGO.md`. Esse guia deve ser lido antes de alterar login, permissao, upload, video, suporte, avaliacao, validacao ou banco de dados.
+
+## Validacoes manuais realizadas
+
+Em 10/08/2026 foram executadas as seguintes validacoes:
+
+- `php -l php/app.php`
+- `php -l php/public/index.php`
+- `php -l php/setup-database.php`
+- `npm.cmd run check:js`
+- `docker compose up --build -d`
+- Acesso ao frontend em `http://127.0.0.1:5520/html/site.html` com HTTP 200.
+- Acesso ao backend em `http://127.0.0.1:8020/api/docs/` com HTTP 200.
+- Login do aluno `aluno.cps@etec.sp.gov.br` com senha `2026`.
+- Bloqueio de payload malicioso com `<script>` em chamado de suporte, retornando HTTP 400.
+
 ## Interpretacao da nota
 
 - **0% a 40%:** prototipo inseguro.
@@ -71,4 +99,4 @@ O script verifica controles estaticos do repositorio e retorna uma nota de 0 a 1
 
 ## Conclusao
 
-O projeto agora esta bem mais protegido para desenvolvimento local e demonstracao. O usuario comum acessa somente frontend e backend; o banco fica interno no Docker. Dados sensiveis e videos enviados por upload passam a ficar criptografados em repouso. Para producao real, os pontos mais importantes sao HTTPS, segredo de criptografia fora do repositorio, cookie seguro no lugar de `localStorage`, backup do banco e varredura de uploads.
+O projeto agora esta bem mais protegido para desenvolvimento local e demonstracao. O usuario comum acessa somente frontend e backend; o banco fica interno no Docker. Dados sensiveis e videos enviados por upload passam a ficar criptografados em repouso. Entradas do usuario agora passam por validacao no frontend e no backend antes de gravar no MySQL. Para producao real, os pontos mais importantes continuam sendo HTTPS, segredo de criptografia fora do repositorio, cookie seguro no lugar de `localStorage`, backup do banco e varredura de uploads.
