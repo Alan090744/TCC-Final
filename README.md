@@ -103,6 +103,16 @@ Controles atuais:
 
 Nao foi criado bloqueio simples contra palavras como `SELECT`, `DROP` ou `INSERT`, porque a plataforma ensina tecnologia e alunos podem perguntar sobre SQL. A protecao correta contra SQL Injection fica no backend com prepared statements.
 
+### Teste de fluxos reais do usuario
+
+Com o Docker ligado, rode:
+
+```powershell
+npm.cmd run verify:flows
+```
+
+Esse teste entra como professor e aluno, publica uma videoaula com upload, confirma que o video fica protegido por rota autenticada, registra progresso do aluno, abre uma duvida, responde como professor, salva nota/feedback e confirma que aluno e professor conseguem consultar os dados gravados no MySQL.
+
 ## Boas praticas de programacao
 
 As regras de manutencao e codigo limpo ficam em `BOAS_PRATICAS_CODIGO.md`.
@@ -189,8 +199,8 @@ Antes de enviar alteracoes ao GitHub, recomenda-se validar:
 
 ```powershell
 npm.cmd run check:js
-php -l php\app.php
-php -l php\public\index.php
-php -l php\setup-database.php
 docker compose up --build -d
+docker compose exec -T backend php -l /app/php/app.php
+docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:flows
 ```

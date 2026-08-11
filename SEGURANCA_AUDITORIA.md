@@ -71,11 +71,29 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.p
 
 O script verifica controles estaticos do repositorio e retorna uma nota de 0 a 100.
 
+## Como rodar o teste de fluxos reais
+
+Com o Docker ligado, execute:
+
+```powershell
+npm.cmd run verify:flows
+```
+
+Esse teste valida login de professor/aluno, publicacao de video, video protegido por rota autenticada, progresso de aula, duvida respondida e avaliacao gravada no MySQL. Ele tambem ajuda a confirmar que a midia publicada nao fica exposta como arquivo publico do frontend.
+
 ## Guia de boas praticas
 
 As regras de codigo limpo e manutencao segura estao documentadas em `BOAS_PRATICAS_CODIGO.md`. Esse guia deve ser lido antes de alterar login, permissao, upload, video, suporte, avaliacao, validacao ou banco de dados.
 
 ## Validacoes manuais realizadas
+
+Em 11/08/2026 foram executadas as seguintes validacoes de fluxo:
+
+- `npm.cmd run check:js`
+- `docker compose exec -T backend php -l /app/php/app.php`
+- `docker compose exec -T backend php -l /app/php/public/index.php`
+- `npm.cmd run verify:flows`
+- Confirmacao no container backend de arquivo privado em `/app/php/storage/private/videos/*.mp4.enc`.
 
 Em 10/08/2026 foram executadas as seguintes validacoes:
 

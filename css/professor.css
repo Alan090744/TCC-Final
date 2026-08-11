@@ -564,6 +564,10 @@ input {
   padding: 20px;
 }
 
+.student-card-empty {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
 .avatar {
   align-items: center;
   background: #e6f0ff;

@@ -1,0 +1,252 @@
+const fs = require("fs/promises");
+const path = require("path");
+
+const API_BASE = process.env.CPS_API_BASE || "http://127.0.0.1:8020/api/v1";
+const FRONTEND_URL =
+  process.env.CPS_FRONTEND_URL || "http://127.0.0.1:5520/html/site.html";
+const teacherCredentials = {
+  email: process.env.CPS_TEACHER_EMAIL || "professor.cps@etec.sp.gov.br",
+  password: process.env.CPS_TEACHER_PASSWORD || "etec2026",
+};
+const studentCredentials = {
+  email: process.env.CPS_STUDENT_EMAIL || "aluno.cps@etec.sp.gov.br",
+  password: process.env.CPS_STUDENT_PASSWORD || "2026",
+};
+
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+async function readResponse(response) {
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    return response.json();
+  }
+
+  return response.text();
+}
+
+async function request(pathname, options = {}) {
+  const headers = new Headers(options.headers || {});
+
+  if (options.token) {
+    headers.set("Authorization", `Token ${options.token}`);
+  }
+
+  let body = options.body;
+
+  if (body && !(body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(body);
+  }
+
+  const response = await fetch(`${API_BASE}${pathname}`, {
+    method: options.method || "GET",
+    headers,
+    body,
+  });
+  const payload = await readResponse(response);
+
+  if (!response.ok) {
+    const detail =
+      payload?.detail ||
+      payload?.non_field_errors?.join(" ") ||
+      JSON.stringify(payload);
+    throw new Error(`${options.method || "GET"} ${pathname} falhou: ${detail}`);
+  }
+
+  return payload;
+}
+
+async function login(credentials, expectedRole) {
+  const session = await request("/auth/login/", {
+    method: "POST",
+    body: credentials,
+  });
+
+  assert(session.token, `Login sem token para ${credentials.email}.`);
+  assert(
+    session.user?.role === expectedRole,
+    `Perfil inesperado para ${credentials.email}: ${session.user?.role}.`,
+  );
+  return session;
+}
+
+async function checkFrontend() {
+  const response = await fetch(FRONTEND_URL);
+  assert(response.ok, `Frontend nao respondeu em ${FRONTEND_URL}.`);
+}
+
+async function publishEncryptedVideo(teacher, student, course) {
+  const videoPath = path.join(__dirname, "..", "videos", "lua-1-web.mp4");
+  const videoBuffer = await fs.readFile(videoPath);
+  const now = new Date().toISOString().replace(/[:.]/g, "-");
+  const form = new FormData();
+
+  form.append("course", String(course.id));
+  form.append("topic", "Teste automatizado");
+  form.append("title", `Fluxo de video ${now}`);
+  form.append("description", "Aula criada pelo tester de fluxo para validar upload criptografado.");
+  form.append("published", "true");
+  form.append("caption_pt_text", "Legenda de teste em portugues.");
+  form.append("caption_en_text", "Test caption in English.");
+  form.append("caption_es_text", "Subtitulo de prueba en espanol.");
+  form.append("video_file", new Blob([videoBuffer], { type: "video/mp4" }), "fluxo-video.mp4");
+
+  const lesson = await request("/learning/lessons/", {
+    method: "POST",
+    token: teacher.token,
+    body: form,
+  });
+
+  assert(lesson.id, "A API nao retornou o ID da aula publicada.");
+  assert(lesson.video_file === "protected", "A aula nao foi marcada como video protegido.");
+  assert(
+    String(lesson.video_source_url || "").includes(`/learning/lessons/${lesson.id}/video/`),
+    "A URL do video nao aponta para a rota protegida.",
+  );
+
+  await request(`/learning/courses/${encodeURIComponent(course.slug)}/enroll/`, {
+    method: "POST",
+    token: student.token,
+  });
+
+  const courseDetail = await request(`/learning/courses/${encodeURIComponent(course.slug)}/`, {
+    token: student.token,
+  });
+  const lessons = (courseDetail.modules || []).flatMap((module) => module.lessons || []);
+  assert(
+    lessons.some((item) => Number(item.id) === Number(lesson.id)),
+    "Aluno matriculado nao encontrou a aula publicada na area do curso.",
+  );
+
+  const videoUrl = new URL(lesson.video_source_url, API_BASE).toString();
+  const videoResponse = await fetch(videoUrl, {
+    headers: { Authorization: `Token ${student.token}` },
+  });
+  assert(videoResponse.ok, `Aluno nao conseguiu acessar o video protegido: ${videoResponse.status}.`);
+  const streamedVideo = Buffer.from(await videoResponse.arrayBuffer());
+  assert(streamedVideo.length === videoBuffer.length, "Video descriptografado voltou com tamanho inesperado.");
+
+  return lesson;
+}
+
+async function verifySupportFlow(teacher, student, course) {
+  const now = new Date().toISOString();
+  const subject = `Duvida automatizada ${now}`;
+  const content = "Aluno quer confirmar se a duvida fica armazenada e respondida.";
+  const replyContent = `Resposta validada pelo tester ${now}`;
+
+  const ticket = await request("/teaching/support-tickets/", {
+    method: "POST",
+    token: student.token,
+    body: {
+      course: course.id,
+      subject,
+      content,
+    },
+  });
+
+  assert(ticket.id, "Chamado nao retornou ID.");
+  assert(ticket.messages?.some((message) => message.content === content), "Mensagem do aluno nao foi listada.");
+
+  await request(`/teaching/support-tickets/${ticket.id}/reply/`, {
+    method: "POST",
+    token: teacher.token,
+    body: { content: replyContent },
+  });
+
+  const studentTickets = await request("/teaching/support-tickets/", {
+    token: student.token,
+  });
+  const updatedTicket = studentTickets.results.find((item) => Number(item.id) === Number(ticket.id));
+
+  assert(updatedTicket, "Aluno nao encontrou o chamado respondido.");
+  assert(updatedTicket.status === "answered", "Chamado nao ficou com status respondido.");
+  assert(
+    updatedTicket.messages.some(
+      (message) => message.content === replyContent && message.author?.role === "teacher",
+    ),
+    "Resposta do professor nao apareceu para o aluno.",
+  );
+}
+
+async function verifyAssessmentFlow(teacher, student, course) {
+  const feedback = `Feedback automatizado ${new Date().toISOString()}`;
+  const score = 9.4;
+  const assessment = await request("/teaching/assessments/", {
+    method: "POST",
+    token: teacher.token,
+    body: {
+      course: course.id,
+      student: student.user.id,
+      score,
+      feedback,
+    },
+  });
+
+  assert(Number(assessment.score) === score, "Nota retornada pela API ficou diferente da enviada.");
+  assert(assessment.feedback === feedback, "Feedback retornado pela API ficou diferente do enviado.");
+
+  const studentAssessments = await request("/teaching/assessments/", {
+    token: student.token,
+  });
+  assert(
+    studentAssessments.results.some(
+      (item) =>
+        Number(item.course_id) === Number(course.id) &&
+        Number(item.student_id) === Number(student.user.id) &&
+        Number(item.score) === score &&
+        item.feedback === feedback,
+    ),
+    "Aluno nao conseguiu consultar a propria avaliacao.",
+  );
+
+  const teacherStudents = await request("/teaching/students/", {
+    token: teacher.token,
+  });
+  assert(
+    teacherStudents.results.some(
+      (item) =>
+        Number(item.course?.id) === Number(course.id) &&
+        Number(item.student?.id) === Number(student.user.id) &&
+        Number(item.assessment?.score) === score,
+    ),
+    "Tela do professor nao receberia a avaliacao salva na lista de alunos.",
+  );
+}
+
+async function main() {
+  await checkFrontend();
+  const teacher = await login(teacherCredentials, "teacher");
+  const student = await login(studentCredentials, "student");
+  const courses = await request("/learning/courses/");
+  const course =
+    courses.results.find((item) => item.title === "HTML & CSS Completo") || courses.results[0];
+
+  assert(course, "Nenhum curso publicado foi encontrado.");
+
+  const lesson = await publishEncryptedVideo(teacher, student, course);
+  await request(`/learning/lessons/${lesson.id}/progress/`, {
+    method: "PUT",
+    token: student.token,
+    body: { watched_seconds: 30, completed: true },
+  });
+  await verifySupportFlow(teacher, student, course);
+  await verifyAssessmentFlow(teacher, student, course);
+
+  console.log("OK frontend ativo");
+  console.log("OK login professor/aluno");
+  console.log("OK video publicado, armazenado como protegido e acessivel por aluno matriculado");
+  console.log("OK progresso da aula salvo");
+  console.log("OK duvida do aluno respondida pelo professor");
+  console.log("OK nota e feedback salvos no MySQL e visiveis para aluno/professor");
+}
+
+main().catch((error) => {
+  console.error(`ERRO: ${error.message}`);
+  process.exitCode = 1;
+});

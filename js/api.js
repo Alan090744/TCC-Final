@@ -340,6 +340,55 @@
     });
   }
 
+  async function listTeacherStudents() {
+    return readResults(
+      await request("/teaching/students/", {
+        profile: "Professor",
+      }),
+    );
+  }
+
+  async function listAssessments(profile) {
+    return readResults(
+      await request("/teaching/assessments/", {
+        profile: profile || readSession().profile || "Aluno",
+      }),
+    );
+  }
+
+  async function saveAssessment(payload) {
+    const courseId = Number(payload?.courseId || payload?.course || 0);
+    const studentId = Number(payload?.studentId || payload?.student || 0);
+    let score = Number(payload?.score);
+
+    if (validation && validation.validateNumber) {
+      score = validation.validateNumber(score, {
+        fieldName: "nota",
+        min: 0,
+        max: 10,
+      });
+    }
+
+    if (!Number.isFinite(courseId) || courseId <= 0 || !Number.isFinite(studentId) || studentId <= 0) {
+      throw new Error("Aluno ou curso nao identificado para salvar a avaliacao.");
+    }
+
+    return request("/teaching/assessments/", {
+      method: "POST",
+      body: {
+        course: courseId,
+        student: studentId,
+        score,
+        feedback: cleanText(payload?.feedback || "", {
+          fieldName: "feedback da avaliacao",
+          maxLength: 1200,
+          multiline: true,
+        }),
+      },
+      profile: "Professor",
+    });
+  }
+
   window.CPSApi = Object.freeze({
     API_BASE,
     createSupportTicket,
@@ -348,14 +397,17 @@
     findCourseByTitle,
     getCourseBySlug,
     getCourses,
+    listAssessments,
     listEnrollments,
     listSupportTickets,
     listLessons,
     listTeacherLessons,
+    listTeacherStudents,
     normalizeText,
     publishLesson,
     readResults,
     replySupportTicket,
+    saveAssessment,
     generateLessonCaption,
     updateLessonCaptions,
     updateLessonProgress,

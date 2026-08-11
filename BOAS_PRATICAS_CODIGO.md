@@ -74,6 +74,8 @@ Quando criar um endpoint novo, defina:
 - Nao espalhe `fetch` duplicado se a chamada puder virar funcao em `js/api.js`.
 - Mantenha mensagens de erro claras para aluno/professor.
 - Nao deixe `console.log` de debug em codigo final.
+- Telas de fluxo real nao devem depender de cards ou dados fixos quando ja existe backend para a informacao.
+- Acoes de professor, como publicar aula, responder suporte e avaliar aluno, devem gravar pela API antes de atualizar a interface.
 
 ### Uso de `innerHTML`
 
@@ -114,6 +116,7 @@ Uso aceitavel:
 
 ```powershell
 docker compose up --build -d
+npm.cmd run verify:flows
 ```
 
 - Nao publique `php/.env`, uploads, storage privado, caches, logs ou dependencias locais.
@@ -128,10 +131,10 @@ Execute na raiz do projeto:
 
 ```powershell
 npm.cmd run check:js
-php -l php\app.php
-php -l php\public\index.php
-php -l php\setup-database.php
 docker compose up --build -d
+docker compose exec -T backend php -l /app/php/app.php
+docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:flows
 ```
 
 Depois teste manualmente:
@@ -141,6 +144,7 @@ Depois teste manualmente:
 - Fazer login como aluno.
 - Fazer login como professor.
 - Testar pelo menos uma acao que grave dados.
+- Testar publicacao de video, resposta de duvida e avaliacao com `npm.cmd run verify:flows`.
 - Testar uma entrada maliciosa simples, como `<script>alert(1)</script>`, e confirmar que foi bloqueada.
 
 ## Pontos que ainda merecem refatoracao futura
@@ -151,7 +155,7 @@ Estes pontos nao impedem o projeto de funcionar, mas melhorariam manutencao:
 2. Dividir `js/pagina3.js` em modulos menores: player, progresso, legendas, suporte e UI.
 3. Dividir `js/professor.js` em modulos menores: publicacao de aula, suporte, avaliacao e videochamada.
 4. Reduzir duplicacao nos arquivos CSS grandes, principalmente `css/pagina3.css`, `css/site.css`, `css/pagina2.css` e `css/professor.css`.
-5. Criar testes automatizados end-to-end para login, permissoes, suporte, publicacao de aula e validacao dupla.
+5. Transformar `scripts/verify-user-flows.js` em teste de navegador completo com clique real nas telas.
 6. Em producao, trocar `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite`.
 
 ## Regra final

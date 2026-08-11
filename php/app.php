@@ -849,7 +849,7 @@ function cps_run_api(): void
 
 function cps_docs(): void
 {
-    cps_send_html('<!doctype html><meta charset="utf-8"><title>CPS Academy PHP API</title><body style="font-family:Arial,sans-serif;margin:40px"><h1>CPS Academy PHP API</h1><p>Backend PHP + MySQL ativo.</p><ul><li>POST /api/v1/auth/login/</li><li>GET /api/v1/learning/courses/</li><li>GET /api/v1/learning/courses/{slug}/</li><li>GET/POST /api/v1/teaching/support-tickets/</li></ul></body>');
+    cps_send_html('<!doctype html><meta charset="utf-8"><title>CPS Academy PHP API</title><body style="font-family:Arial,sans-serif;margin:40px"><h1>CPS Academy PHP API</h1><p>Backend PHP + MySQL ativo.</p><ul><li>POST /api/v1/auth/login/</li><li>GET /api/v1/learning/courses/</li><li>GET /api/v1/learning/courses/{slug}/</li><li>GET/POST /api/v1/learning/lessons/</li><li>GET /api/v1/teaching/students/</li><li>GET/POST /api/v1/teaching/assessments/</li><li>GET/POST /api/v1/teaching/support-tickets/</li></ul></body>');
 }
 
 function cps_dispatch(PDO $pdo, string $method, array $segments): void
@@ -1067,11 +1067,25 @@ function cps_teaching_routes(PDO $pdo, string $method, array $segments): void
         cps_support_routes($pdo, $method, array_slice($segments, 1));
     }
 
+    if ($resource === 'students') {
+        cps_teacher_students_routes($pdo, $method, array_slice($segments, 1));
+    }
+
     if ($resource === 'assessments') {
         cps_assessment_routes($pdo, $method);
     }
 
     cps_error('Rota teaching nao encontrada.', 404);
+}
+
+function cps_teacher_students_routes(PDO $pdo, string $method, array $segments): void
+{
+    if ($method !== 'GET' || count($segments) !== 0) {
+        cps_error('Metodo de alunos nao permitido.', 405);
+    }
+
+    $auth = cps_require_role($pdo, 'teacher');
+    cps_send_json(['results' => cps_teacher_students($pdo, $auth['user'])]);
 }
 
 function cps_support_routes(PDO $pdo, string $method, array $segments): void
@@ -1185,10 +1199,78 @@ function cps_assessment_routes(PDO $pdo, string $method): void
                 $score,
                 cps_encrypt_string(cps_clean_text($payload['feedback'] ?? '', 'o feedback da avaliacao', 1200, false, true)),
             ]);
-        cps_send_json(['detail' => 'Avaliacao salva.'], 201);
+        $assessment = cps_fetch_one($pdo, 'SELECT * FROM assessments WHERE course_id = ? AND student_id = ?', [$courseId, $studentId]);
+
+        if (!$assessment) {
+            cps_error('A avaliacao foi gravada, mas nao pode ser carregada.', 500);
+        }
+
+        cps_send_json(cps_assessment($assessment), 201);
     }
 
     cps_error('Metodo de avaliacao nao permitido.', 405);
+}
+
+function cps_teacher_students(PDO $pdo, array $teacher): array
+{
+    $rows = cps_fetch_all(
+        $pdo,
+        'SELECT e.id enrollment_id, e.student_id, e.course_id, e.created_at enrollment_created_at, e.updated_at enrollment_updated_at,
+            c.title course_title, c.slug course_slug,
+            u.email student_email, u.email_cipher student_email_cipher, u.first_name student_first_name, u.last_name student_last_name, u.role student_role, u.avatar_url student_avatar_url, u.created_at student_created_at,
+            a.id assessment_id, a.teacher_id assessment_teacher_id, a.score assessment_score, a.feedback assessment_feedback, a.created_at assessment_created_at, a.updated_at assessment_updated_at
+        FROM course_enrollments e
+        JOIN courses c ON c.id = e.course_id
+        JOIN users u ON u.id = e.student_id
+        LEFT JOIN assessments a ON a.course_id = e.course_id AND a.student_id = e.student_id
+        WHERE c.instructor_id = ?
+        ORDER BY c.title, u.first_name, u.last_name',
+        [$teacher['id']]
+    );
+
+    return array_map(function (array $row) use ($pdo): array {
+        $student = cps_user([
+            'id' => $row['student_id'],
+            'email' => $row['student_email'],
+            'email_cipher' => $row['student_email_cipher'],
+            'first_name' => $row['student_first_name'],
+            'last_name' => $row['student_last_name'],
+            'role' => $row['student_role'],
+            'avatar_url' => $row['student_avatar_url'],
+            'created_at' => $row['student_created_at'],
+        ]);
+
+        $assessment = null;
+
+        if (!empty($row['assessment_id'])) {
+            $assessment = cps_assessment([
+                'id' => $row['assessment_id'],
+                'course_id' => $row['course_id'],
+                'student_id' => $row['student_id'],
+                'teacher_id' => $row['assessment_teacher_id'],
+                'score' => $row['assessment_score'],
+                'feedback' => $row['assessment_feedback'],
+                'created_at' => $row['assessment_created_at'],
+                'updated_at' => $row['assessment_updated_at'],
+            ]);
+        }
+
+        return [
+            'student' => $student,
+            'course' => [
+                'id' => (int)$row['course_id'],
+                'title' => $row['course_title'],
+                'slug' => $row['course_slug'],
+            ],
+            'enrollment' => [
+                'id' => (int)$row['enrollment_id'],
+                'progress_percentage' => cps_course_progress($pdo, (int)$row['student_id'], (int)$row['course_id']),
+                'created_at' => cps_iso($row['enrollment_created_at']),
+                'updated_at' => cps_iso($row['enrollment_updated_at']),
+            ],
+            'assessment' => $assessment,
+        ];
+    }, $rows);
 }
 
 function cps_student_enrolled(PDO $pdo, int $studentId, int $courseId): bool

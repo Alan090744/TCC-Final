@@ -939,6 +939,189 @@
     });
   }
 
+  function clampPercent(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+      return 0;
+    }
+
+    return Math.min(100, Math.max(0, Math.round(number)));
+  }
+
+  function formatGrade(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+      return "";
+    }
+
+    return Number.isInteger(number) ? String(number) : number.toFixed(1);
+  }
+
+  function renderGradeBox(gradeBox, score) {
+    if (!gradeBox) {
+      return;
+    }
+
+    const label = document.createElement("span");
+    label.textContent = "Nota";
+    gradeBox.replaceChildren(label);
+
+    const grade = Number(score);
+
+    if (!Number.isFinite(grade)) {
+      const pending = document.createElement("em");
+      pending.textContent = "Pendente";
+      gradeBox.appendChild(pending);
+      return;
+    }
+
+    const value = document.createElement("strong");
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-star";
+    value.append(icon, document.createTextNode(` ${formatGrade(grade)}`));
+    gradeBox.appendChild(value);
+  }
+
+  function updateStudentCardAssessment(card, assessment, status) {
+    if (!card) {
+      return;
+    }
+
+    const score = Number(assessment?.score);
+    const feedback = assessment?.feedback || "";
+    renderGradeBox(card.querySelector(".grade-box"), score);
+    card.dataset.evaluationScore = Number.isFinite(score) ? String(score) : "";
+    card.dataset.evaluationStatus = status || card.dataset.evaluationStatus || "approved";
+    card.dataset.evaluationFeedback = feedback;
+
+    let note = card.querySelector(".evaluation-note");
+
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "evaluation-note";
+      card.querySelector(".student-copy")?.appendChild(note);
+    }
+
+    note.textContent = feedback || "Avaliacao registrada sem comentario adicional.";
+  }
+
+  function createStudentListMessage(message, isError) {
+    const article = document.createElement("article");
+    article.className = "student-card student-card-empty";
+
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.textContent = isError ? "!" : "i";
+
+    const copy = document.createElement("div");
+    copy.className = "student-copy";
+    const heading = document.createElement("h3");
+    heading.textContent = isError ? "Nao foi possivel carregar" : "Nenhum aluno encontrado";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = message;
+
+    copy.append(heading, paragraph);
+    article.append(avatar, copy);
+    return article;
+  }
+
+  function createStudentCard(record) {
+    const student = record?.student || {};
+    const course = record?.course || {};
+    const enrollment = record?.enrollment || {};
+    const assessment = record?.assessment || null;
+    const fullName =
+      student.full_name ||
+      [student.first_name, student.last_name].filter(Boolean).join(" ") ||
+      "Aluno";
+    const progress = clampPercent(enrollment.progress_percentage);
+
+    const article = document.createElement("article");
+    article.className = "student-card";
+    article.dataset.studentId = student.id || "";
+    article.dataset.courseId = course.id || "";
+    article.dataset.evaluationScore = assessment?.score != null ? String(assessment.score) : "";
+    article.dataset.evaluationStatus = assessment ? "approved" : "pending";
+    article.dataset.evaluationFeedback = assessment?.feedback || "";
+
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.textContent = fullName.trim().slice(0, 1).toUpperCase() || "A";
+
+    const copy = document.createElement("div");
+    copy.className = "student-copy";
+    const name = document.createElement("h3");
+    name.textContent = fullName;
+    const detail = document.createElement("p");
+    detail.textContent = `${student.email || "email protegido"} · ${course.title || "Curso"}`;
+    copy.append(name, detail);
+
+    if (assessment?.feedback) {
+      const note = document.createElement("p");
+      note.className = "evaluation-note";
+      note.textContent = assessment.feedback;
+      copy.appendChild(note);
+    }
+
+    const progressBox = document.createElement("div");
+    progressBox.className = "progress-box";
+    const progressLabel = document.createElement("span");
+    progressLabel.textContent = "Progresso";
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "progress-track";
+    const progressFill = document.createElement("span");
+    progressFill.style.width = `${progress}%`;
+    const progressValue = document.createElement("strong");
+    progressValue.textContent = `${progress}%`;
+    progressTrack.appendChild(progressFill);
+    progressBox.append(progressLabel, progressTrack, progressValue);
+
+    const gradeBox = document.createElement("div");
+    gradeBox.className = "grade-box";
+    renderGradeBox(gradeBox, assessment?.score);
+
+    const button = document.createElement("button");
+    button.className = "outline-button";
+    button.type = "button";
+    button.dataset.evaluateStudent = "";
+    button.textContent = "Avaliar";
+
+    article.append(avatar, copy, progressBox, gradeBox, button);
+    return article;
+  }
+
+  async function loadTeacherStudents(studentList) {
+    if (!studentList || !api || !api.listTeacherStudents) {
+      return;
+    }
+
+    studentList.replaceChildren(
+      createStudentListMessage("Buscando matriculas, progresso e avaliacoes no MySQL.", false),
+    );
+
+    try {
+      const records = await api.listTeacherStudents();
+      studentList.replaceChildren();
+
+      if (!records.length) {
+        studentList.appendChild(
+          createStudentListMessage("Os alunos aparecem aqui depois que se matriculam em cursos deste professor.", false),
+        );
+        return;
+      }
+
+      records.forEach((record) => {
+        studentList.appendChild(createStudentCard(record));
+      });
+    } catch (error) {
+      studentList.replaceChildren(
+        createStudentListMessage(error.message || "Revise o login do professor e tente novamente.", true),
+      );
+    }
+  }
+
   function initEvaluationDialog() {
     const dialog = document.querySelector("[data-evaluation-dialog]");
     const form = document.querySelector("[data-evaluation-form]");
@@ -948,6 +1131,8 @@
     const feedbackInput = document.querySelector("[data-evaluation-feedback]");
     const statusSelect = document.querySelector("[data-evaluation-status]");
     const message = document.querySelector("[data-evaluation-message]");
+    const studentList =
+      document.querySelector("[data-student-list]") || document.querySelector(".student-list");
     let activeCard = null;
 
     if (!dialog || !form) {
@@ -960,32 +1145,43 @@
       setFeedback(message, "", false);
     }
 
-    document.querySelectorAll("[data-evaluate-student]").forEach((button) => {
-      button.addEventListener("click", () => {
-        activeCard = button.closest(".student-card");
-        const studentName =
-          activeCard?.querySelector(".student-copy h3")?.textContent.trim() || "aluno";
-        const currentGrade =
-          activeCard?.querySelector(".grade-box strong")?.textContent.trim() || "";
+    function openDialog(button) {
+      activeCard = button.closest(".student-card");
+      const studentName =
+        activeCard?.querySelector(".student-copy h3")?.textContent.trim() || "aluno";
+      const currentGrade =
+        activeCard?.dataset.evaluationScore ||
+        activeCard?.querySelector(".grade-box strong")?.textContent.trim() ||
+        "";
 
-        if (title) {
-          title.textContent = `Avaliar ${studentName}`;
-        }
-        if (gradeInput) {
-          gradeInput.value = currentGrade.replace(",", ".").match(/\d+(?:\.\d+)?/)?.[0] || "";
-        }
-        if (feedbackInput) {
-          feedbackInput.value = "";
-        }
-        if (statusSelect) {
-          statusSelect.value = "approved";
+      if (title) {
+        title.textContent = `Avaliar ${studentName}`;
+      }
+      if (gradeInput) {
+        gradeInput.value = String(currentGrade).replace(",", ".").match(/\d+(?:\.\d+)?/)?.[0] || "";
+      }
+      if (feedbackInput) {
+        feedbackInput.value = activeCard?.dataset.evaluationFeedback || "";
+      }
+      if (statusSelect) {
+        statusSelect.value = activeCard?.dataset.evaluationStatus || "approved";
+      }
+
+      dialog.hidden = false;
+      pulse(button);
+      gradeInput && gradeInput.focus();
+    }
+
+    studentList &&
+      studentList.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-evaluate-student]");
+
+        if (!button || !studentList.contains(button)) {
+          return;
         }
 
-        dialog.hidden = false;
-        pulse(button);
-        gradeInput && gradeInput.focus();
+        openDialog(button);
       });
-    });
 
     closeButton && closeButton.addEventListener("click", closeDialog);
     dialog.addEventListener("click", (event) => {
@@ -994,12 +1190,13 @@
       }
     });
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
 
       let grade = Number(gradeInput ? gradeInput.value : "");
       let feedback = feedbackInput ? feedbackInput.value.trim() : "";
       const status = statusSelect ? statusSelect.value : "approved";
+      const submitButton = form.querySelector('button[type="submit"]');
 
       try {
         if (validation && validation.validateNumber) {
@@ -1024,28 +1221,35 @@
         return;
       }
 
-      const gradeBox = activeCard.querySelector(".grade-box");
-      if (gradeBox) {
-        gradeBox.innerHTML = `
-          <span>Nota</span>
-          <strong><i class="fa-solid fa-star"></i> ${grade.toFixed(1)}</strong>
-        `;
+      const courseId = Number(activeCard.dataset.courseId || 0);
+      const studentId = Number(activeCard.dataset.studentId || 0);
+
+      if (!api || !api.saveAssessment || !courseId || !studentId) {
+        setFeedback(message, "Aluno ou curso nao identificado para salvar no banco.", true);
+        return;
       }
 
-      activeCard.dataset.evaluationStatus = status;
-      activeCard.dataset.evaluationFeedback = feedback;
+      submitButton && (submitButton.disabled = true);
+      setFeedback(message, "Salvando avaliacao no banco...", false);
 
-      let note = activeCard.querySelector(".evaluation-note");
-      if (!note) {
-        note = document.createElement("p");
-        note.className = "evaluation-note";
-        activeCard.querySelector(".student-copy")?.appendChild(note);
+      try {
+        const saved = await api.saveAssessment({
+          courseId,
+          studentId,
+          score: grade,
+          feedback,
+        });
+        updateStudentCardAssessment(activeCard, saved || { score: grade, feedback }, status);
+        setFeedback(message, "Avaliacao salva no MySQL.", false);
+        window.setTimeout(closeDialog, 650);
+      } catch (error) {
+        setFeedback(message, error.message || "Nao foi possivel salvar a avaliacao.", true);
+      } finally {
+        submitButton && (submitButton.disabled = false);
       }
-      note.textContent = feedback || "Avaliação registrada sem comentário adicional.";
-
-      setFeedback(message, "Avaliação salva.", false);
-      window.setTimeout(closeDialog, 650);
     });
+
+    loadTeacherStudents(studentList);
   }
 
   document.querySelectorAll('a[href="#"]').forEach((link) => {

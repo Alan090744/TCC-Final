@@ -949,6 +949,75 @@ Repositorio Git do projeto. Deve conter apenas codigo-fonte, configuracoes e doc
 7. Otimizar/remover assets de teclado nao usados.
 8. Criar testes end-to-end cobrindo login, permissoes, suporte, aulas e validacao maliciosa.
 
+## Registro de correcao: videoaulas, avaliacao e fluxos reais
+
+### Problema identificado
+
+Foi apontado que, depois da migracao do backend para PHP, havia risco de o professor nao conseguir publicar video e de outras funcoes do usuario nao estarem realmente persistindo no banco. A verificacao mostrou dois pontos diferentes:
+
+1. A base de video no backend PHP estava presente: `php/app.php` ja recebia upload de video, criptografava o arquivo e salvava em `php/storage/private/videos/*.enc` dentro do volume privado do backend.
+2. A tela `html/professor-avaliar.html` ainda tinha alunos fixos no HTML, e `js/professor.js` apenas alterava a nota visualmente na tela. Ou seja, a avaliacao nao era salva no MySQL.
+
+### Causa tecnica
+
+A portabilidade para PHP manteve endpoints importantes, mas a tela de avaliacao do professor ficou com dados de demonstracao e sem integracao real com `/api/v1/teaching/assessments/`. Isso criava a impressao de que a funcao existia, mas outro membro do grupo nao teria nota persistida ao reiniciar o site ou abrir em outra maquina.
+
+### O que foi feito
+
+1. `php/app.php` recebeu a rota `GET /api/v1/teaching/students/` para professores listarem alunos matriculados nos cursos que eles possuem.
+2. `php/app.php` passou a devolver a avaliacao recarregada do banco depois do `POST /api/v1/teaching/assessments/`.
+3. `js/api.js` recebeu `listTeacherStudents`, `listAssessments` e `saveAssessment`.
+4. `js/professor.js` passou a carregar alunos reais do MySQL na tela de avaliacao e salvar nota/feedback pela API antes de atualizar a interface.
+5. `html/professor-avaliar.html` deixou de ter alunos falsos fixos e passou a usar uma lista preenchida pela API.
+6. `css/professor.css` recebeu ajuste para mensagens de lista vazia/erro na tela de avaliacao.
+7. `scripts/verify-user-flows.js` foi criado para testar os fluxos principais com backend, frontend e MySQL rodando em Docker.
+8. `package.json` recebeu o comando `npm.cmd run verify:flows`.
+
+### Validacoes executadas
+
+Com Docker ligado, foram executados:
+
+```powershell
+npm.cmd run check:js
+docker compose exec -T backend php -l /app/php/app.php
+docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:flows
+```
+
+Resultado do tester de fluxo:
+
+- Frontend respondeu em `http://127.0.0.1:5520/html/site.html`.
+- Login de professor e aluno funcionou com as contas demo.
+- Professor publicou videoaula por upload.
+- O video foi salvo como arquivo protegido e criptografado.
+- Aluno matriculado encontrou a videoaula na area do curso.
+- Aluno acessou o video pela rota autenticada `/api/v1/learning/lessons/{id}/video/`.
+- Progresso da aula foi salvo.
+- Aluno abriu duvida e professor respondeu.
+- Aluno viu a duvida respondida.
+- Professor salvou nota/feedback no MySQL.
+- Aluno e professor conseguiram consultar a avaliacao salva.
+
+Tambem foi conferido dentro do container que existe arquivo em:
+
+```text
+/app/php/storage/private/videos/*.mp4.enc
+```
+
+### Resultado
+
+As funcoes principais do fluxo aluno/professor voltaram a ficar conectadas ao backend PHP/MySQL:
+
+- Publicar videoaula.
+- Armazenar video em area privada criptografada.
+- Exibir video para aluno matriculado na area do curso.
+- Registrar progresso do aluno.
+- Abrir duvida como aluno.
+- Responder duvida como professor.
+- Avaliar aluno com nota e feedback persistidos no MySQL.
+
+O ponto pendente para evolucao futura e transformar `scripts/verify-user-flows.js` em um teste de navegador completo com cliques reais na interface. O teste atual ja valida as rotas, permissoes e persistencia de dados no backend.
+
 ## Conclusao
 
 O CPS Academy e um projeto com identidade clara: uma plataforma educacional para cursos de tecnologia com separacao entre aluno e professor. A base backend esta consistente, testada e com bons limites de permissao. O frontend tem boa ambicao visual e recursos acima do basico, principalmente na pagina de aula, widget de conta, tutorial e acessibilidade.
