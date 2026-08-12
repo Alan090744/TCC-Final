@@ -15,6 +15,7 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 - Guia de codigo limpo e manutencao em `BOAS_PRATICAS_CODIGO.md`.
 - Guia de deploy para apresentacao em `DEPLOY_HOSTINGER_TCC.md`.
 - Auditoria pre-hospedagem em `AUDITORIA_PRE_HOSPEDAGEM.md`.
+- Padrao de mensagens Git em `docs/CONVENTIONAL_COMMITS.md`.
 
 ## Rodar com Docker
 
@@ -217,6 +218,7 @@ Antes de enviar alteracoes ao GitHub, recomenda-se validar:
 
 ```powershell
 npm.cmd run check:js
+npm.cmd run commit:lint -- "feat(escopo): descreva a mudanca"
 docker compose up --build -d
 docker compose exec -T backend php -l /app/php/app.php
 docker compose exec -T backend php -l /app/php/public/index.php

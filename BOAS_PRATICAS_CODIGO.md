@@ -131,6 +131,7 @@ Execute na raiz do projeto:
 
 ```powershell
 npm.cmd run check:js
+npm.cmd run commit:lint -- "feat(escopo): descreva a mudanca"
 docker compose up --build -d
 docker compose exec -T backend php -l /app/php/app.php
 docker compose exec -T backend php -l /app/php/public/index.php
@@ -146,6 +147,24 @@ Depois teste manualmente:
 - Testar pelo menos uma acao que grave dados.
 - Testar publicacao de video, resposta de duvida e avaliacao com `npm.cmd run verify:flows`.
 - Testar uma entrada maliciosa simples, como `<script>alert(1)</script>`, e confirmar que foi bloqueada.
+
+## Padrao de commits
+
+Use Conventional Commits em todos os proximos commits:
+
+```text
+tipo(escopo opcional): descricao curta
+```
+
+Exemplos:
+
+```text
+feat(deploy): add production compose setup
+fix(teacher): persist student assessment feedback
+docs(docker): document local startup commands
+```
+
+O guia completo fica em `docs/CONVENTIONAL_COMMITS.md`.
 
 ## Pontos que ainda merecem refatoracao futura
 
