@@ -1,6 +1,8 @@
 node_modules/
 tools/
 php/.env
+.env.production
+.env.production.test
 php/public/uploads/
 php/storage/
 .codex-checks/

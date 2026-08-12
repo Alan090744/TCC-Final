@@ -1,0 +1,55 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+    ports:
+      - "8020:8020"
+    volumes:
+      - php_private_storage:/app/php/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+        required: false
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+    restart: unless-stopped
+    environment:
+      FRONTEND_HOST: 0.0.0.0
+      FRONTEND_PORT: "${FRONTEND_PORT:-5520}"
+    ports:
+      - "${FRONTEND_PORT:-5520}:5520"
+    depends_on:
+      - backend
+
+  mysql:
+    image: mysql:8.0
+    profiles:
+      - local-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:-root_local_2026}"
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: "${DB_DATABASE:-cps_academy}"
+      MYSQL_USER: "${DB_USERNAME:-cps_academy}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:-cps_academy_2026}"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-root_local_2026}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  mysql_data:
+  php_private_storage:

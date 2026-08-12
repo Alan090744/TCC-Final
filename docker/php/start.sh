@@ -8,10 +8,12 @@ while [ "$attempt" -le 60 ]; do
   if php -r '
     $host = getenv("DB_HOST") ?: "mysql";
     $port = getenv("DB_PORT") ?: "3306";
-    $user = getenv("DB_ROOT_USERNAME") ?: "root";
-    $pass = getenv("DB_ROOT_PASSWORD") ?: "";
+    $managed = in_array(strtolower((string) getenv("DB_MANAGED")), ["1", "true", "yes", "on"], true);
+    $user = $managed ? (getenv("DB_USERNAME") ?: "cps_academy") : (getenv("DB_ROOT_USERNAME") ?: "root");
+    $pass = $managed ? (getenv("DB_PASSWORD") ?: "") : (getenv("DB_ROOT_PASSWORD") ?: "");
+    $database = $managed ? ";dbname=" . (getenv("DB_DATABASE") ?: "cps_academy") : "";
     try {
-      new PDO("mysql:host={$host};port={$port};charset=utf8mb4", $user, $pass);
+      new PDO("mysql:host={$host};port={$port}{$database};charset=utf8mb4", $user, $pass);
       exit(0);
     } catch (Throwable $error) {
       exit(1);
@@ -29,7 +31,7 @@ if [ "$attempt" -gt 60 ]; then
   exit 1
 fi
 
-echo "Preparando banco, tabelas e dados demo..."
+echo "Preparando banco e tabelas..."
 php /app/php/setup-database.php
 
 echo "Backend PHP/MySQL em http://127.0.0.1:8020/api/docs/"

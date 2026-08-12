@@ -456,15 +456,17 @@ function cps_setup_database(): void
     $password = cps_env('DB_PASSWORD', '') ?? '';
     $host = cps_env('DB_HOST', '127.0.0.1') ?? '127.0.0.1';
 
-    $root = cps_pdo('', true);
-    $root->exec('CREATE DATABASE IF NOT EXISTS ' . cps_quote_identifier($database) . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-    foreach (array_unique([$host, 'localhost', '%']) as $accountHost) {
-        $account = cps_quote_sql_string($username) . '@' . cps_quote_sql_string($accountHost);
-        $root->exec('CREATE USER IF NOT EXISTS ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));
-        $root->exec('ALTER USER ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));
-        $root->exec('GRANT ALL PRIVILEGES ON ' . cps_quote_identifier($database) . '.* TO ' . $account);
+    if (!cps_env_bool('DB_MANAGED', false)) {
+        $root = cps_pdo('', true);
+        $root->exec('CREATE DATABASE IF NOT EXISTS ' . cps_quote_identifier($database) . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        foreach (array_unique([$host, 'localhost', '%']) as $accountHost) {
+            $account = cps_quote_sql_string($username) . '@' . cps_quote_sql_string($accountHost);
+            $root->exec('CREATE USER IF NOT EXISTS ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));
+            $root->exec('ALTER USER ' . $account . ' IDENTIFIED BY ' . cps_quote_sql_string($password));
+            $root->exec('GRANT ALL PRIVILEGES ON ' . cps_quote_identifier($database) . '.* TO ' . $account);
+        }
+        $root->exec('FLUSH PRIVILEGES');
     }
-    $root->exec('FLUSH PRIVILEGES');
 
     $pdo = cps_pdo($database);
 
@@ -473,7 +475,9 @@ function cps_setup_database(): void
     }
 
     cps_migrate_schema($pdo);
-    cps_seed_demo_data($pdo);
+    if (cps_env_bool('SEED_DEMO_USERS', true)) {
+        cps_seed_demo_data($pdo);
+    }
     cps_migrate_uploaded_videos($pdo);
 }
 

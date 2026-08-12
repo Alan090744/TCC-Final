@@ -13,6 +13,8 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 - Validacao dupla contra entradas maliciosas: o navegador valida antes de enviar e o PHP valida de novo antes de gravar.
 - Documentacao tecnica principal em `ANALISE_DETALHADA_PROJETO.md`.
 - Guia de codigo limpo e manutencao em `BOAS_PRATICAS_CODIGO.md`.
+- Guia de deploy para apresentacao em `DEPLOY_HOSTINGER_TCC.md`.
+- Auditoria pre-hospedagem em `AUDITORIA_PRE_HOSPEDAGEM.md`.
 
 ## Rodar com Docker
 
@@ -74,6 +76,22 @@ docker compose down
 ```
 
 O banco MySQL local fica salvo no volume Docker `mysql_data`. Isso e gratuito para desenvolvimento local. Voce so precisara pagar algo se depois escolher uma hospedagem externa para o banco.
+
+## Hospedagem para TCC
+
+Para subir na internet sem quebrar frontend, backend e banco, use o guia:
+
+```text
+DEPLOY_HOSTINGER_TCC.md
+```
+
+O projeto agora tem:
+
+- `.env.production.example` para variaveis reais da VPS.
+- `docker-compose.prod.yml` para producao.
+- `DB_MANAGED=true` para conectar em banco MySQL independente sem tentar criar usuario root.
+- `DB_MANAGED=false` com perfil `local-db` para usar MySQL no Docker em uma VPS de apresentacao.
+- Limites PHP ajustados para upload de video de demonstracao em `docker/php/uploads.ini`.
 
 ## Seguranca e auditoria
 

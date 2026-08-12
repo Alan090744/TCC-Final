@@ -8,6 +8,7 @@ dados-importantes/
 .agents/
 .runtime-logs/
 php/.env
+.env.production
 php/public/uploads/
 php/storage/
 .env
