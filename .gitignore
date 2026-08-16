@@ -1,5 +1,6 @@
 node_modules/
 tools/
+.vscode/
 .codex-installers/
 .codex-checks/
 .codex-run/

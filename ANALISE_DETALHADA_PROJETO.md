@@ -255,9 +255,7 @@ O backend Django funcionava, mas dependia de Python, ambiente virtual, migration
 5. `php/.env.example` foi criado com as configuracoes de MySQL e as senhas demo.
 6. `scripts/setup-php-mysql.ps1` foi criado para iniciar o MySQL local quando necessario e preparar banco/tabelas.
 7. `scripts/start-php-backend.ps1` foi criado para preparar o banco e subir o backend em `127.0.0.1:8020`.
-8. `rodar-projeto.ps1` passou a abrir o backend PHP/MySQL em vez do backend Django.
-9. `.vscode/tasks.json` passou a executar o backend PHP/MySQL na tarefa "Rodar backend".
-10. `README.md`, `php/README.md` e `package.json` passaram a documentar comandos manuais para o novo backend.
+8. `README.md`, `php/README.md` e `package.json` passaram a documentar comandos manuais para o novo backend.
 
 ### Banco e usuarios
 
@@ -271,7 +269,7 @@ Tambem foi corrigido um detalhe importante do MySQL no Windows: dependendo da co
 ### Validacoes realizadas
 
 - Sintaxe PHP validada em `php/app.php`, `php/public/index.php` e `php/setup-database.php`.
-- Sintaxe PowerShell validada em `scripts/setup-php-mysql.ps1`, `scripts/start-php-backend.ps1` e `rodar-projeto.ps1`.
+- Sintaxe PowerShell validada em `scripts/setup-php-mysql.ps1` e `scripts/start-php-backend.ps1`.
 - Setup MySQL executado com sucesso.
 - Login do aluno testado com senha `2026`.
 - Login do professor testado com senha `etec2026`.
@@ -330,14 +328,6 @@ Nao ha build/bundler; e um frontend estatico puro. O servidor atual e proprio do
 
 Trava as dependencias NPM, basicamente `http-server` e suas dependencias transitivas. Deve ser mantido se o projeto continuar usando NPM para executar o servidor local.
 
-### `.vercelignore`
-
-Arquivo adicionado para deploy na Vercel. Impede envio de `node_modules/`, `tools/`, `.env`, `php/.env`, `php/public/uploads/`, `php/storage/`, caches, logs e artefatos operacionais. Isto evita publicar dependencias locais, segredos e arquivos muito pesados.
-
-### `.netlifyignore`
-
-Arquivo adicionado para deploy na Netlify. Usa a mesma lista de exclusao do deploy limpo: dependencias locais, runtime local, `.env`, `php/.env`, uploads e logs.
-
 ### `.dockerignore`
 
 Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais gigantes ou sensiveis, principalmente `tools/`, `php/.env`, `php/public/uploads/`, `php/storage/`, caches e logs.
@@ -345,18 +335,6 @@ Arquivo adicionado para builds Docker. Evita copiar para a imagem pastas locais 
 ### `scripts/secure-static-server.js`
 
 Servidor estatico seguro do frontend. Atende somente `html/`, `css/`, `js/`, `assets/`, `videos/`, `vendor/` e `index.html`, com cabecalhos de seguranca e bloqueio de caminhos suspeitos. Substitui o uso direto de `http-server` no script `frontend`.
-
-### `rodar-projeto.bat`
-
-Atalho Windows para abrir duas janelas: backend PHP/MySQL em `127.0.0.1:8020` e frontend em `127.0.0.1:5520`. E util para usuario final/local e nao depende de Python.
-
-### `rodar-projeto.ps1`
-
-Script principal chamado pelo `rodar-projeto.bat`. Ele normaliza a variavel de ambiente `Path` do processo antes de iniciar backend e frontend, removendo a duplicidade `Path`/`PATH` que pode aparecer no Windows. Apos a correcao, o frontend passou a ser iniciado pelo `node.exe` diretamente (`node scripts/secure-static-server.js`), evitando passar por `npm` com ambiente duplicado.
-
-### `abrir-vscode.bat`
-
-Atalho para abrir a pasta no VS Code. Tenta usar `code` no PATH e, se nao encontrar, tenta `Code.exe` em `%LOCALAPPDATA%`. E puramente operacional.
 
 ## Registro de incidente: conflito `Path`/`PATH` no deploy
 
@@ -376,16 +354,13 @@ Apos o teste de login, tambem foi identificado que o banco local estava sem os u
 
 ### O que foi corrigido
 
-1. `rodar-projeto.ps1` passou a limpar o ambiente do processo removendo `Path` e `PATH` e recriando apenas `Path`.
-2. `rodar-projeto.ps1` passou a iniciar o frontend pelo `node.exe` diretamente, usando `node scripts/secure-static-server.js`, reduzindo a chance de o `npm` herdar o ambiente duplicado.
-3. `.vercelignore`, `.netlifyignore` e `.dockerignore` foram adicionados para impedir que deploys enviem dependencias locais, `.env`, uploads, caches e logs.
+1. O problema foi isolado como duplicidade de variavel de ambiente do Windows, nao como conflito real de arquivo `path`/`PATH` dentro do projeto.
+2. A execucao oficial passou para Docker Compose, evitando depender do `PATH` local de Node, PHP e MySQL na maquina de cada integrante.
+3. `.dockerignore` foi mantido para impedir que builds Docker copiem dependencias locais, `.env`, uploads, caches e logs.
 4. `README.md` passou a documentar o fluxo atual com Docker e PHP/MySQL.
 
 ### Arquivos envolvidos na correcao
 
-- `rodar-projeto.ps1`
-- `.vercelignore`
-- `.netlifyignore`
 - `.dockerignore`
 - `README.md`
 
@@ -393,15 +368,15 @@ Apos o teste de login, tambem foi identificado que o banco local estava sem os u
 
 - Checagem de duplicidade de caminhos por maiuscula/minuscula: nenhum conflito encontrado.
 - Checagem do ambiente antes da correcao: o processo tinha `Path` e `PATH`.
-- Checagem do ambiente apos a rotina de limpeza: restou apenas `Path`.
-- Checagem de sintaxe PowerShell: OK.
+- Checagem da causa raiz: o erro vinha do ambiente local do Windows, nao de arquivos duplicados no repositorio.
+- Checagem de sintaxe PowerShell nos scripts mantidos: OK.
 - Checagem de sintaxe JavaScript com `node --check`: OK.
 - Simulacao de pacote limpo de deploy: cerca de 110 arquivos e 20.7 MB, sem `tools/`, `.venv`, `.env`, banco local e caches.
 - Login demo testado na API em `127.0.0.1:8020`: aluno e professor retornaram HTTP 200.
 
 ### Conclusao do incidente
 
-O erro nao era uma colisao real de arquivos `path/PATH`. A causa era a duplicidade da variavel de ambiente `Path`/`PATH` no Windows, somada ao risco de empacotamento de arquivos locais que nao deveriam ir para producao. A correcao normaliza o ambiente antes de executar Node/NPM, documenta ignores especificos para deploy e deixa o projeto mais previsivel para outro integrante baixar, instalar dependencias e subir backend/frontend.
+O erro nao era uma colisao real de arquivos `path/PATH`. A causa era a duplicidade da variavel de ambiente `Path`/`PATH` no Windows, somada ao risco de empacotamento de arquivos locais que nao deveriam ir para producao. No estado atual, o projeto evita esse problema usando Docker Compose como fluxo recomendado, pois Node, PHP, MySQL e rede interna passam a ser controlados pelos containers.
 
 ## Registro de limpeza: arquivos inutilizados removidos
 
@@ -421,6 +396,10 @@ Foi solicitado limpar a pasta do projeto e excluir o que nao fosse mais usado. A
 - `assets/teclado-gamer-roxo-azul*.png`
 - `usar-node-local.bat` e `scripts/usar-node-local.ps1`, porque o runtime local em `tools/node` foi removido.
 - Runtimes locais dentro de `tools/`, como PHP, MySQL, phpMyAdmin, Composer e scripts locais de start/stop MySQL.
+- `abrir-vscode.bat`, porque era apenas um atalho operacional para abrir o editor e nao fazia parte do sistema.
+- `rodar-projeto.bat` e `rodar-projeto.ps1`, porque eram atalhos do modo manual antigo; o caminho atual recomendado e `docker compose up --build -d`.
+- `.vercelignore` e `.netlifyignore`, porque o plano atual de hospedagem e Docker/Hostinger, nao Vercel ou Netlify.
+- `.vscode/settings.json` e `.vscode/tasks.json`, porque eram configuracoes pessoais/editoriais e ainda apontavam para o fluxo manual.
 
 ### O que foi preservado por seguranca
 
@@ -430,21 +409,6 @@ Foi solicitado limpar a pasta do projeto e excluir o que nao fosse mais usado. A
 ### Resultado
 
 O projeto fica mais limpo e alinhado ao fluxo atual com Docker. A pasta `assets/` agora mantem apenas o arquivo usado pelo login, e `videos/`/`vendor/` foram preservados porque sao referenciados pelo frontend.
-
-## Configuracao do VS Code
-
-### `.vscode/settings.json`
-
-Define UTF-8 e configura o Live Server na raiz e porta `5520`. A injecao manual de runtime local foi removida para evitar duplicidade `Path`/`PATH` no terminal integrado do Windows.
-
-### `.vscode/tasks.json`
-
-Cria duas tarefas:
-
-- `Rodar frontend`: executa `npm.cmd run frontend`.
-- `Rodar backend`: executa `scripts\start-php-backend.ps1`, preparando o MySQL e subindo a API PHP em `127.0.0.1:8020`.
-
-Ajuda a padronizar execucao local no VS Code.
 
 ## HTML
 
