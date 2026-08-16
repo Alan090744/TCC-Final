@@ -7,6 +7,15 @@ const PORT = Number(process.env.FRONTEND_PORT || 5520);
 const ROOT = path.resolve(__dirname, "..");
 const ALLOWED_TOP_LEVEL = new Set(["html", "css", "js", "assets", "videos", "vendor"]);
 const ALLOWED_ROOT_FILES = new Set(["index.html"]);
+const HTML_ROOT_ALIASES = new Set([
+  "login.html",
+  "pagina2.html",
+  "pagina3.html",
+  "professor.html",
+  "professor-avaliar.html",
+  "professor-suporte.html",
+  "site.html",
+]);
 
 const MIME_TYPES = {
   ".html": "text/html; charset=UTF-8",
@@ -79,6 +88,10 @@ function requestedFile(urlPath) {
 
   if (segments.length === 1 && ALLOWED_ROOT_FILES.has(segments[0])) {
     return path.join(ROOT, segments[0]);
+  }
+
+  if (segments.length === 1 && HTML_ROOT_ALIASES.has(segments[0])) {
+    return path.join(ROOT, "html", segments[0]);
   }
 
   if (!ALLOWED_TOP_LEVEL.has(segments[0])) {
