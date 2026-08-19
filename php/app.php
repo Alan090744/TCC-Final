@@ -6,6 +6,9 @@ const CPS_PUBLIC_DIR = __DIR__ . '/public';
 const CPS_STORAGE_DIR = __DIR__ . '/storage';
 const CPS_ENCRYPTION_PREFIX = 'enc:v1:';
 const CPS_VIDEO_MAGIC = 'CPSENC1';
+const CPS_VIDEO_STREAM_MAGIC = 'CPSENC2';
+const CPS_VIDEO_STREAM_CHUNK_BYTES = 1048576;
+const CPS_LOCAL_KEY_FILENAME = 'app-local.key';
 
 function cps_load_env(): array
 {
@@ -262,21 +265,94 @@ function cps_internal_error(Throwable $error): void
 
 function cps_crypto_key(): string
 {
+    static $key = null;
+
+    if ($key !== null) {
+        return $key;
+    }
+
     $configured = trim(cps_env('APP_ENCRYPTION_KEY', '') ?? '');
 
     if (str_starts_with($configured, 'base64:')) {
-        $key = base64_decode(substr($configured, 7), true);
+        $decoded = base64_decode(substr($configured, 7), true);
 
-        if (is_string($key) && strlen($key) === 32) {
+        if (is_string($decoded) && strlen($decoded) === 32) {
+            $key = $decoded;
             return $key;
         }
+
+        throw new RuntimeException('APP_ENCRYPTION_KEY base64 invalida. Use exatamente 32 bytes.');
     }
 
     if ($configured !== '') {
-        return hash('sha256', $configured, true);
+        if (preg_match('/troque|change|placeholder|exemplo/i', $configured)) {
+            throw new RuntimeException('APP_ENCRYPTION_KEY ainda parece ser um valor de exemplo.');
+        }
+
+        $key = hash('sha256', $configured, true);
+        return $key;
     }
 
-    throw new RuntimeException('APP_ENCRYPTION_KEY nao configurada.');
+    if (strtolower(cps_env('APP_ENV', 'local') ?? 'local') === 'production') {
+        throw new RuntimeException('APP_ENCRYPTION_KEY nao configurada em producao.');
+    }
+
+    $key = cps_local_crypto_key();
+    return $key;
+}
+
+function cps_local_crypto_key(): string
+{
+    if (!is_dir(CPS_STORAGE_DIR)) {
+        mkdir(CPS_STORAGE_DIR, 0775, true);
+    }
+
+    $path = CPS_STORAGE_DIR . '/' . CPS_LOCAL_KEY_FILENAME;
+    $handle = fopen($path, 'c+');
+
+    if ($handle === false) {
+        throw new RuntimeException('Nao foi possivel abrir a chave local de criptografia.');
+    }
+
+    try {
+        if (!flock($handle, LOCK_EX)) {
+            throw new RuntimeException('Nao foi possivel bloquear a chave local de criptografia.');
+        }
+
+        rewind($handle);
+        $stored = trim(stream_get_contents($handle) ?: '');
+
+        if ($stored !== '') {
+            if (!str_starts_with($stored, 'base64:')) {
+                throw new RuntimeException('Chave local de criptografia invalida.');
+            }
+
+            $decoded = base64_decode(substr($stored, 7), true);
+
+            if (is_string($decoded) && strlen($decoded) === 32) {
+                return $decoded;
+            }
+
+            throw new RuntimeException('Chave local de criptografia corrompida.');
+        }
+
+        $generated = random_bytes(32);
+        $encoded = 'base64:' . base64_encode($generated) . PHP_EOL;
+        ftruncate($handle, 0);
+        rewind($handle);
+
+        if (fwrite($handle, $encoded) === false) {
+            throw new RuntimeException('Nao foi possivel gravar a chave local de criptografia.');
+        }
+
+        fflush($handle);
+        @chmod($path, 0600);
+
+        return $generated;
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
 }
 
 function cps_lookup_hash(string $value): string
@@ -409,6 +485,16 @@ function cps_mime_from_video_path(string $path): string
 
 function cps_encrypt_file(string $source, string $target): void
 {
+    if (function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+        cps_encrypt_file_stream($source, $target);
+        return;
+    }
+
+    cps_encrypt_file_legacy($source, $target);
+}
+
+function cps_encrypt_file_legacy(string $source, string $target): void
+{
     $plain = file_get_contents($source);
 
     if ($plain === false) {
@@ -428,7 +514,173 @@ function cps_encrypt_file(string $source, string $target): void
     }
 }
 
-function cps_decrypt_file(string $path): string
+function cps_encrypt_file_stream(string $source, string $target): void
+{
+    $input = fopen($source, 'rb');
+
+    if ($input === false) {
+        throw new RuntimeException('Nao foi possivel ler o arquivo enviado.');
+    }
+
+    $output = fopen($target, 'wb');
+
+    if ($output === false) {
+        fclose($input);
+        throw new RuntimeException('Nao foi possivel salvar o arquivo criptografado.');
+    }
+
+    try {
+        [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push(cps_crypto_key());
+        cps_write_all($output, CPS_VIDEO_STREAM_MAGIC . $header);
+
+        while (true) {
+            $chunk = fread($input, CPS_VIDEO_STREAM_CHUNK_BYTES);
+
+            if ($chunk === false) {
+                throw new RuntimeException('Nao foi possivel ler o arquivo enviado.');
+            }
+
+            $isFinal = feof($input);
+
+            if ($chunk === '' && !$isFinal) {
+                continue;
+            }
+
+            $tag = $isFinal ? SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL : 0;
+            $encrypted = sodium_crypto_secretstream_xchacha20poly1305_push($state, $chunk, '', $tag);
+            cps_write_all($output, $encrypted);
+
+            if ($isFinal) {
+                break;
+            }
+        }
+    } catch (Throwable $error) {
+        @unlink($target);
+        throw $error;
+    } finally {
+        fclose($input);
+        fclose($output);
+    }
+}
+
+function cps_write_all($handle, string $data): void
+{
+    $offset = 0;
+    $length = strlen($data);
+
+    while ($offset < $length) {
+        $written = fwrite($handle, substr($data, $offset));
+
+        if ($written === false || $written === 0) {
+            throw new RuntimeException('Nao foi possivel gravar o arquivo.');
+        }
+
+        $offset += $written;
+    }
+}
+
+function cps_decrypt_file_to_temp(string $path): string
+{
+    $input = fopen($path, 'rb');
+
+    if ($input === false) {
+        throw new RuntimeException('Arquivo de video invalido.');
+    }
+
+    $temp = cps_temp_video_path();
+
+    try {
+        $magic = fread($input, strlen(CPS_VIDEO_STREAM_MAGIC));
+
+        if ($magic === CPS_VIDEO_STREAM_MAGIC) {
+            cps_decrypt_stream_file_to_temp($input, $temp);
+            return $temp;
+        }
+
+        fclose($input);
+        $input = null;
+        cps_decrypt_legacy_file_to_temp($path, $temp);
+        return $temp;
+    } catch (Throwable $error) {
+        @unlink($temp);
+        throw $error;
+    } finally {
+        if (is_resource($input)) {
+            fclose($input);
+        }
+    }
+}
+
+function cps_temp_video_path(): string
+{
+    $temp = tempnam(sys_get_temp_dir(), 'cps-video-');
+
+    if ($temp === false) {
+        throw new RuntimeException('Nao foi possivel criar arquivo temporario de video.');
+    }
+
+    register_shutdown_function(static function () use ($temp): void {
+        if (is_file($temp)) {
+            @unlink($temp);
+        }
+    });
+
+    return $temp;
+}
+
+function cps_decrypt_stream_file_to_temp($input, string $target): void
+{
+    $header = fread($input, SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);
+
+    if ($header === false || strlen($header) !== SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES) {
+        throw new RuntimeException('Arquivo de video invalido.');
+    }
+
+    $state = sodium_crypto_secretstream_xchacha20poly1305_init_pull($header, cps_crypto_key());
+    $output = fopen($target, 'wb');
+
+    if ($state === false || $output === false) {
+        throw new RuntimeException('Nao foi possivel descriptografar o video.');
+    }
+
+    $seenFinal = false;
+
+    try {
+        while (!feof($input)) {
+            $chunk = fread($input, CPS_VIDEO_STREAM_CHUNK_BYTES + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
+
+            if ($chunk === false) {
+                throw new RuntimeException('Nao foi possivel ler o video criptografado.');
+            }
+
+            if ($chunk === '') {
+                continue;
+            }
+
+            $result = sodium_crypto_secretstream_xchacha20poly1305_pull($state, $chunk);
+
+            if ($result === false) {
+                throw new RuntimeException('Nao foi possivel descriptografar o video.');
+            }
+
+            [$plain, $tag] = $result;
+            cps_write_all($output, $plain);
+
+            if ($tag === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL) {
+                $seenFinal = true;
+                break;
+            }
+        }
+    } finally {
+        fclose($output);
+    }
+
+    if (!$seenFinal) {
+        throw new RuntimeException('Video criptografado incompleto.');
+    }
+}
+
+function cps_decrypt_legacy_file_to_temp(string $path, string $target): void
 {
     $payload = file_get_contents($path);
 
@@ -446,7 +698,9 @@ function cps_decrypt_file(string $path): string
         throw new RuntimeException('Nao foi possivel descriptografar o video.');
     }
 
-    return $plain;
+    if (file_put_contents($target, $plain, LOCK_EX) === false) {
+        throw new RuntimeException('Nao foi possivel preparar o video para streaming.');
+    }
 }
 
 function cps_setup_database(): void
@@ -1357,9 +1611,9 @@ function cps_record_login_attempt(PDO $pdo, string $email, bool $successful): vo
     $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 1 DAY)');
 }
 
-function cps_require_user(PDO $pdo): array
+function cps_require_user(PDO $pdo, bool $allowQueryToken = false): array
 {
-    $auth = cps_optional_user($pdo);
+    $auth = cps_optional_user($pdo, $allowQueryToken);
 
     if (!$auth) {
         cps_error('Sessao expirada. Faca login novamente.', 401);
@@ -1379,15 +1633,19 @@ function cps_require_role(PDO $pdo, string $role): array
     return $auth;
 }
 
-function cps_optional_user(PDO $pdo): ?array
+function cps_optional_user(PDO $pdo, bool $allowQueryToken = false): ?array
 {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    $token = '';
 
-    if (!preg_match('/^Token\s+([a-f0-9]{64})$/i', $header, $matches)) {
+    if (preg_match('/^Token\s+([a-f0-9]{64})$/i', $header, $matches)) {
+        $token = strtolower($matches[1]);
+    } elseif ($allowQueryToken && preg_match('/^[a-f0-9]{64}$/i', (string)($_GET['access_token'] ?? ''))) {
+        $token = strtolower((string)$_GET['access_token']);
+    } else {
         return null;
     }
 
-    $token = strtolower($matches[1]);
     $row = cps_fetch_one($pdo, 'SELECT u.*, t.token FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.expires_at > NOW() AND u.is_active = 1', [$token]);
 
     if (!$row) {
@@ -1579,7 +1837,7 @@ function cps_user_can_access_lesson(PDO $pdo, array $user, array $lesson): bool
 
 function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
 {
-    $auth = cps_require_user($pdo);
+    $auth = cps_require_user($pdo, true);
     $lesson = cps_lesson_access_row($pdo, $lessonId);
 
     if (!$lesson || ($lesson['video_file_path'] ?? '') === '') {
@@ -1596,12 +1854,104 @@ function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
         cps_error('Arquivo de video nao encontrado.', 404);
     }
 
-    $plain = cps_decrypt_file($path);
-    header('Content-Type: ' . cps_mime_from_video_path($path));
-    header('Content-Length: ' . strlen($plain));
+    $plainPath = cps_decrypt_file_to_temp($path);
+    cps_stream_file_response($plainPath, cps_mime_from_video_path($path));
+}
+
+function cps_stream_file_response(string $path, string $mime): void
+{
+    $size = filesize($path);
+
+    if ($size === false || $size < 1) {
+        cps_error('Arquivo de video invalido.', 500);
+    }
+
+    $start = 0;
+    $end = $size - 1;
+    $status = 200;
+    $range = trim($_SERVER['HTTP_RANGE'] ?? '');
+
+    if ($range !== '') {
+        if (!preg_match('/^bytes=(\d*)-(\d*)$/', $range, $matches) || ($matches[1] === '' && $matches[2] === '')) {
+            cps_send_range_not_satisfiable($size);
+        }
+
+        if ($matches[1] === '') {
+            $suffixLength = (int)$matches[2];
+
+            if ($suffixLength <= 0) {
+                cps_send_range_not_satisfiable($size);
+            }
+
+            $start = max(0, $size - $suffixLength);
+        } else {
+            $start = (int)$matches[1];
+        }
+
+        if ($matches[2] !== '') {
+            $end = min((int)$matches[2], $size - 1);
+        }
+
+        if ($start > $end || $start >= $size) {
+            cps_send_range_not_satisfiable($size);
+        }
+
+        $status = 206;
+    }
+
+    $length = $end - $start + 1;
+    http_response_code($status);
+    header('Content-Type: ' . $mime);
+    header('Accept-Ranges: bytes');
+    header('Content-Length: ' . $length);
     header('Cache-Control: private, no-store');
     header('X-Content-Type-Options: nosniff');
-    echo $plain;
+
+    if ($status === 206) {
+        header("Content-Range: bytes {$start}-{$end}/{$size}");
+    }
+
+    $handle = fopen($path, 'rb');
+
+    if ($handle === false) {
+        cps_error('Nao foi possivel abrir o video.', 500);
+    }
+
+    if (fseek($handle, $start) !== 0) {
+        fclose($handle);
+        cps_error('Nao foi possivel posicionar o video.', 500);
+    }
+
+    $remaining = $length;
+
+    while ($remaining > 0 && !feof($handle)) {
+        $chunk = fread($handle, min(8192, $remaining));
+
+        if ($chunk === false || $chunk === '') {
+            break;
+        }
+
+        echo $chunk;
+        $remaining -= strlen($chunk);
+
+        if (function_exists('ob_get_level') && ob_get_level() > 0) {
+            @ob_flush();
+        }
+
+        flush();
+    }
+
+    fclose($handle);
+    exit;
+}
+
+function cps_send_range_not_satisfiable(int $size): void
+{
+    http_response_code(416);
+    header("Content-Range: bytes */{$size}");
+    header('Accept-Ranges: bytes');
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Intervalo de video invalido.';
     exit;
 }
 

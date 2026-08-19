@@ -11,10 +11,11 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 - Dados sensiveis, textos internos e videos enviados por professores protegidos por criptografia no backend.
 - Login com tokens, limite de tentativas e validade configuravel.
 - Validacao dupla contra entradas maliciosas: o navegador valida antes de enviar e o PHP valida de novo antes de gravar.
-- Documentacao tecnica principal em `ANALISE_DETALHADA_PROJETO.md`.
-- Guia de codigo limpo e manutencao em `BOAS_PRATICAS_CODIGO.md`.
-- Guia de deploy para apresentacao em `DEPLOY_HOSTINGER_TCC.md`.
-- Auditoria pre-hospedagem em `AUDITORIA_PRE_HOSPEDAGEM.md`.
+- Documentacao tecnica principal em `docs/ANALISE_DETALHADA_PROJETO.md`.
+- Guia de codigo limpo e manutencao em `docs/BOAS_PRATICAS_CODIGO.md`.
+- Guia de deploy para apresentacao em `docs/DEPLOY_HOSTINGER_TCC.md`.
+- Auditoria pre-hospedagem em `docs/AUDITORIA_PRE_HOSPEDAGEM.md`.
+- Relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md`.
 - Padrao de mensagens Git em `docs/CONVENTIONAL_COMMITS.md`.
 
 ## Rodar com Docker
@@ -31,11 +32,14 @@ Quem baixar o projeto do GitHub **nao precisa** receber `php/.env` nem a pasta `
 
 Motivo:
 
-- `docker-compose.yml` ja contem as variaveis locais necessarias para o ambiente de TCC/desenvolvimento.
+- `docker-compose.yml` ja contem as variaveis locais nao sensiveis para o ambiente de TCC/desenvolvimento.
+- A chave local de criptografia e gerada automaticamente em `php/storage/app-local.key`, dentro do volume Docker, e nao vai para o GitHub.
 - O backend PHP carrega as configuracoes do Docker por variaveis de ambiente.
 - O MySQL sobe em container proprio e cria o banco `cps_academy`.
 - A imagem PHP e a imagem Node sao baixadas pelo Docker; por isso a pasta `tools/` nao e necessaria.
 - O backend prepara tabelas e usuarios demo automaticamente ao iniciar.
+
+Se a maquina ja tinha dados criptografados de uma versao antiga, preserve a mesma `APP_ENCRYPTION_KEY` em um arquivo `.env` local antes de subir. Em maquina nova, deixe sem `.env`: o backend gera uma chave local automaticamente.
 
 Em uma maquina nova, o passo a passo e:
 
@@ -83,7 +87,7 @@ O banco MySQL local fica salvo no volume Docker `mysql_data`. Isso e gratuito pa
 Para subir na internet sem quebrar frontend, backend e banco, use o guia:
 
 ```text
-DEPLOY_HOSTINGER_TCC.md
+docs/DEPLOY_HOSTINGER_TCC.md
 ```
 
 O projeto agora tem:
@@ -93,10 +97,11 @@ O projeto agora tem:
 - `DB_MANAGED=true` para conectar em banco MySQL independente sem tentar criar usuario root.
 - `DB_MANAGED=false` com perfil `local-db` para usar MySQL no Docker em uma VPS de apresentacao.
 - Limites PHP ajustados para upload de video de demonstracao em `docker/php/uploads.ini`.
+- HTTPS obrigatorio em producao para proteger login, token e dados em transito.
 
 ## Seguranca e auditoria
 
-O projeto tem um relatorio de seguranca em `SEGURANCA_AUDITORIA.md` e um tester automatico:
+O projeto tem um relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md` e um tester automatico:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.ps1
@@ -104,7 +109,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.p
 
 Nota atual da auditoria: **78% / 100%**.
 
-Observacao importante: a chave `APP_ENCRYPTION_KEY` do repositorio e apenas para ambiente local/TCC. Em producao, gere outra chave e configure como segredo fora do GitHub.
+Observacao importante: a chave `APP_ENCRYPTION_KEY` nao deve ser enviada ao GitHub. Em local/Docker, o backend gera uma chave em `php/storage/app-local.key`. Em producao, gere outra chave e configure como segredo fora do repositorio.
 
 ### Validacao dupla de entradas
 
@@ -130,11 +135,11 @@ Com o Docker ligado, rode:
 npm.cmd run verify:flows
 ```
 
-Esse teste entra como professor e aluno, publica uma videoaula com upload, confirma que o video fica protegido por rota autenticada, registra progresso do aluno, abre uma duvida, responde como professor, salva nota/feedback e confirma que aluno e professor conseguem consultar os dados gravados no MySQL.
+Esse teste entra como professor e aluno, publica uma videoaula com upload, confirma que o video fica protegido por rota autenticada, valida suporte a HTTP Range, registra progresso do aluno, abre uma duvida, responde como professor, salva nota/feedback e confirma que aluno e professor conseguem consultar os dados gravados no MySQL.
 
 ## Boas praticas de programacao
 
-As regras de manutencao e codigo limpo ficam em `BOAS_PRATICAS_CODIGO.md`.
+As regras de manutencao e codigo limpo ficam em `docs/BOAS_PRATICAS_CODIGO.md`.
 
 Resumo das regras principais:
 

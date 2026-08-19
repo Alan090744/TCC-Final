@@ -665,30 +665,20 @@
     }
 
     try {
-      const response = await fetch(url, {
-        cache: "no-store",
-        headers: {
-          Authorization: `Token ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error("Video protegido indisponivel.");
-      }
-
-      const blob = await response.blob();
+      const protectedUrl = new URL(url, window.location.href);
+      protectedUrl.searchParams.set("access_token", token);
 
       if (activeVideoObjectUrl) {
         URL.revokeObjectURL(activeVideoObjectUrl);
+        activeVideoObjectUrl = "";
       }
 
-      activeVideoObjectUrl = URL.createObjectURL(blob);
-      video.src = activeVideoObjectUrl;
+      video.src = protectedUrl.toString();
       video.load();
       warning.hidden = true;
     } catch (error) {
       warning.hidden = false;
-      warning.textContent = "Nao foi possivel carregar o video protegido desta aula.";
+      warning.textContent = "Nao foi possivel preparar o video protegido desta aula.";
     }
   }
 

@@ -18,9 +18,9 @@ $Checks = @(
         Passed = (Read-ProjectFile "docker-compose.yml") -notmatch "3306\s*:\s*3306"
     },
     @{
-        Name = "Chave de criptografia configurada"
+        Name = "Chave de criptografia fora do docker-compose.yml"
         Weight = 10
-        Passed = (Read-ProjectFile "php\.env.example") -match "APP_ENCRYPTION_KEY="
+        Passed = (Read-ProjectFile "docker-compose.yml") -notmatch "APP_ENCRYPTION_KEY:\s*base64:" -and (Read-ProjectFile "php\app.php") -match "cps_local_crypto_key"
     },
     @{
         Name = "Criptografia AES-256-GCM no backend"
@@ -35,7 +35,12 @@ $Checks = @(
     @{
         Name = "Rota autenticada de video"
         Weight = 10
-        Passed = (Read-ProjectFile "php\app.php") -match "cps_stream_lesson_video" -and (Read-ProjectFile "js\pagina3.js") -match "Authorization"
+        Passed = (Read-ProjectFile "php\app.php") -match "cps_stream_lesson_video" -and (Read-ProjectFile "php\app.php") -match "allowQueryToken" -and (Read-ProjectFile "js\pagina3.js") -match "access_token"
+    },
+    @{
+        Name = "Streaming de video com HTTP Range"
+        Weight = 8
+        Passed = (Read-ProjectFile "php\app.php") -match "HTTP_RANGE" -and (Read-ProjectFile "php\app.php") -match "Content-Range" -and (Read-ProjectFile "scripts\verify-user-flows.js") -match "Range"
     },
     @{
         Name = "Tokens com expiracao"
@@ -70,7 +75,7 @@ $Checks = @(
     @{
         Name = "Relatorio de auditoria documentado"
         Weight = 6
-        Passed = Test-Path -LiteralPath "SEGURANCA_AUDITORIA.md"
+        Passed = Test-Path -LiteralPath "docs\SEGURANCA_AUDITORIA.md"
     },
     @{
         Name = "HTTPS obrigatorio configurado para producao"

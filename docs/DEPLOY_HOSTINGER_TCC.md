@@ -24,6 +24,7 @@ Para evitar travamento:
 - Comprima os arquivos.
 - Evite arquivo acima de 160 MB.
 - Durante a apresentacao, demonstre upload com um video curto.
+- O backend ja suporta `Range`/HTTP 206 para o player avancar e voltar sem baixar tudo de uma vez.
 - Se muita gente for assistir ao mesmo tempo, considere Cloudflare R2/Stream no futuro.
 
 O container PHP foi ajustado para:
@@ -42,6 +43,7 @@ max_input_time=300
 - `.env.production`: arquivo real da VPS, nao deve ir ao GitHub.
 - `docker-compose.prod.yml`: Compose de producao.
 - `docker/php/uploads.ini`: limites PHP para upload.
+- `php/storage/app-local.key`: chave local gerada automaticamente apenas para Docker/desenvolvimento; nao substitui a chave de producao.
 
 ## Subir em producao com banco gerenciado
 
@@ -101,7 +103,7 @@ Coloque no `.env.production` assim:
 APP_ENCRYPTION_KEY=base64:VALOR_GERADO
 ```
 
-Guarde essa chave. Se perder, os dados e videos criptografados nao poderao ser recuperados.
+Guarde essa chave fora do GitHub. Se perder, os dados e videos criptografados nao poderao ser recuperados. Em producao, o backend nao deve depender da chave local gerada automaticamente em desenvolvimento.
 
 ## Backup antes da apresentacao
 
@@ -137,7 +139,7 @@ npm.cmd run verify:flows
 ## Pontos que ainda merecem evolucao
 
 - Migrar token de `localStorage` para cookie `HttpOnly`.
-- Usar Nginx/Traefik com HTTPS na VPS.
+- Usar Nginx/Traefik com HTTPS na VPS e PHP-FPM para substituir o servidor embutido `php -S`.
 - Configurar Cloudflare no dominio.
 - Usar object storage para videos se muitos usuarios assistirem simultaneamente.
 - Criar rotina automatica de backup.

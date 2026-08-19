@@ -26,6 +26,34 @@ Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo vi
 - **Autenticacao:** token da API, salvo no navegador em `localStorage`.
 - **Acessibilidade:** VLibras, tutorial interativo, textos ARIA, reducao de movimento e cuidados de performance.
 
+## Registro de revisao externa: seguranca, performance e organizacao
+
+### Motivo
+
+Um engenheiro de software revisou principalmente o backend e apontou pontos positivos e riscos de evolucao: chave criptografica versionada, token em `localStorage`, CSP com `unsafe-inline`, streaming de video usando memoria demais, uso de `php -S` no container, possiveis consultas N+1 e excesso de documentos na raiz.
+
+### O que foi corrigido nesta rodada
+
+1. `docker-compose.yml` deixou de conter `APP_ENCRYPTION_KEY` fixa.
+2. `php/.env.example` passou a deixar `APP_ENCRYPTION_KEY` vazia.
+3. `php/app.php` passou a gerar uma chave local em `php/storage/app-local.key` quando o ambiente nao e producao. Esse arquivo fica fora do Git e dentro do volume Docker.
+4. Em producao, `php/app.php` agora falha se `APP_ENCRYPTION_KEY` estiver ausente, invalida ou parecendo valor de exemplo.
+5. Videos novos passaram a ser criptografados em blocos com `sodium_crypto_secretstream_xchacha20poly1305`, evitando manter o arquivo inteiro em memoria durante a criptografia.
+6. Videos antigos em `CPSENC1` continuam compativeis para nao quebrar dados ja publicados.
+7. A rota `/api/v1/learning/lessons/{id}/video/` passou a descriptografar para arquivo temporario e responder `Accept-Ranges`, `Content-Range` e HTTP 206.
+8. O frontend em `js/pagina3.js` deixou de baixar video protegido inteiro como Blob e passou a deixar o elemento `<video>` fazer o streaming com token de acesso.
+9. `scripts/verify-user-flows.js` passou a testar `Range: bytes=0-99` e exigir HTTP 206.
+10. Relatorios tecnicos foram movidos para `docs/`, deixando apenas `README.md` como documento principal na raiz.
+11. `scripts/security-audit.ps1` foi atualizado para procurar documentos em `docs/` e validar a melhoria de chave/Range.
+
+### Riscos que continuam planejados para producao
+
+- Trocar `php -S` por Nginx + PHP-FPM antes de hospedar como producao real.
+- Trocar token em `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite`, ou URL assinada curta para videos.
+- Remover `unsafe-inline` da CSP depois de separar scripts inline.
+- Otimizar consultas SQL com JOIN/GROUP BY onde houver N+1 perceptivel.
+- Criar backup automatizado e varredura de malware para uploads.
+
 ## Registro de dockerizacao: um comando para frontend, backend e banco
 
 ### Objetivo
@@ -59,7 +87,7 @@ O banco criado pelo Docker e local e gratuito para desenvolvimento. Ele usa MySQ
 9. `php/app.php` passou a carregar `php/.env.example` antes de `php/.env`, garantindo que o `.env` local sobrescreva o modelo.
 10. `php/app.php` passou a criar permissao MySQL tambem para `%`, alem de `localhost` e host configurado, deixando a conexao entre containers mais robusta.
 
-### SeguranÃ§a e isolamento
+### Seguranca e isolamento
 
 O MySQL nao foi publicado em porta da maquina host no `docker-compose.yml`; ele fica acessivel apenas pela rede interna do Docker. O frontend continua em `5520` e o backend em `8020`, que sao as unicas portas publicadas para uso local no navegador.
 
@@ -86,26 +114,26 @@ Foi solicitado que os dados e arquivos dos usuarios, incluindo videos publicados
 
 ### O que foi implementado
 
-1. `APP_ENCRYPTION_KEY` foi adicionada como chave obrigatoria de criptografia.
+1. A chave de criptografia passou a ser obrigatoria em producao. Em local/Docker, o backend gera `php/storage/app-local.key` automaticamente fora do Git.
 2. Dados pessoais de usuario passaram a ser criptografados em repouso. O e-mail fica criptografado e pesquisavel por HMAC, sem depender de e-mail puro no banco.
 3. Nome, sobrenome e avatar do usuario passaram a ser gravados criptografados.
 4. Textos sensiveis de aulas, legendas, suporte e feedback de avaliacao passaram a ser criptografados antes de gravar no MySQL.
-5. Videos enviados por upload passaram a ser criptografados com AES-256-GCM.
+5. Videos enviados por upload passaram a ser criptografados. Videos novos usam criptografia em blocos e videos antigos AES-256-GCM continuam compativeis.
 6. Uploads de video passaram da pasta publica `php/public/uploads/` para `php/storage/private/videos`.
 7. Videos protegidos passaram a ser servidos por rota autenticada: `/api/v1/learning/lessons/{id}/video/`.
-8. O player do aluno passou a buscar video protegido com token `Authorization` e usar Blob temporario no navegador.
+8. O player do aluno passou a carregar video protegido por URL autenticada, permitindo streaming nativo e requisicoes HTTP Range.
 9. URLs externas de video foram desativadas por padrao, porque o backend nao consegue criptografar conteudo hospedado fora do sistema.
 10. Tokens de login passaram a ter expiracao configuravel.
 11. Login recebeu limite de tentativas por e-mail/IP para reduzir risco de forca bruta.
 12. Erros internos deixaram de mostrar detalhe de banco para o usuario.
 13. Chamados de suporte passaram a validar se o usuario tem permissao antes de responder.
 14. Avaliacoes passaram a validar professor dono do curso e aluno matriculado.
-15. `SEGURANCA_AUDITORIA.md` foi criado com nota, riscos e prioridades.
+15. `docs/SEGURANCA_AUDITORIA.md` foi criado com nota, riscos e prioridades.
 16. `scripts/security-audit.ps1` foi criado como tester automatico de controles de seguranca.
 
 ### Nota atual
 
-Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **78% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS, segredo de producao fora do repositorio, cookie `HttpOnly`, backup, monitoramento e varredura de malware em uploads.
+Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **85% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS real, cookie `HttpOnly`, Nginx + PHP-FPM, backup, monitoramento e varredura de malware em uploads.
 
 ### Banco visivel para usuario
 
@@ -118,7 +146,7 @@ O banco fica interno na rede Docker e e acessado apenas pelo backend.
 
 ### Risco residual importante
 
-A chave `APP_ENCRYPTION_KEY` local existe no exemplo para facilitar o TCC e permitir que o projeto suba com um comando. Em producao, essa chave deve ser trocada e armazenada como segredo do provedor. Se a chave for perdida, dados criptografados e videos nao poderao ser recuperados.
+A chave local de desenvolvimento fica em `php/storage/app-local.key`, fora do Git. Em producao, `APP_ENCRYPTION_KEY` deve ser configurada como segredo do provedor. Se a chave for perdida, dados criptografados e videos nao poderao ser recuperados.
 
 ## Registro de boas praticas: validacao dupla no frontend e backend
 
@@ -192,11 +220,11 @@ Foi solicitado manter armazenado nos documentos tudo o que foi feito ate agora, 
 ### Documentos atualizados
 
 1. `README.md` passou a explicar o estado atual do projeto, Docker, portas, comandos, usuarios demo, validacao dupla e checagens antes de enviar ao GitHub.
-2. `SEGURANCA_AUDITORIA.md` passou a registrar os controles de seguranca ja aplicados, os testes manuais executados, a validacao dupla e os riscos que ainda impedem considerar o projeto pronto para producao real.
+2. `docs/SEGURANCA_AUDITORIA.md` passou a registrar os controles de seguranca ja aplicados, os testes manuais executados, a validacao dupla e os riscos que ainda impedem considerar o projeto pronto para producao real.
 3. `database/README.md` passou a explicar melhor o MySQL em Docker, volume `mysql_data`, isolamento de rede, criptografia, fluxo correto de acesso e cuidados para producao.
 4. `php/README.md` passou a documentar que o backend PHP/MySQL e o caminho principal, como subir com Docker/manual, como funciona a validacao dupla e quais checagens devem ser feitas antes de publicar alteracoes.
-5. `ANALISE_DETALHADA_PROJETO.md` recebeu o registro completo do motivo, causa tecnica, arquivos alterados, validacoes feitas e resultado da correcao.
-6. `BOAS_PRATICAS_CODIGO.md` foi criado para concentrar regras de codigo limpo, manutencao, validacao dupla, uso seguro de `innerHTML`, padroes de backend PHP, frontend JavaScript, CSS, Docker e checklist antes de enviar alteracoes ao GitHub.
+5. `docs/ANALISE_DETALHADA_PROJETO.md` recebeu o registro completo do motivo, causa tecnica, arquivos alterados, validacoes feitas e resultado da correcao.
+6. `docs/BOAS_PRATICAS_CODIGO.md` foi criado para concentrar regras de codigo limpo, manutencao, validacao dupla, uso seguro de `innerHTML`, padroes de backend PHP, frontend JavaScript, CSS, Docker e checklist antes de enviar alteracoes ao GitHub.
 
 ### Estado documentado
 
@@ -218,7 +246,7 @@ Foi solicitado avaliar se ainda havia algo a modificar nos documentos de boas pr
 
 ### O que foi feito
 
-Foi criado `BOAS_PRATICAS_CODIGO.md` com regras praticas para:
+Foi criado `docs/BOAS_PRATICAS_CODIGO.md` com regras praticas para:
 
 - Manter a arquitetura oficial em frontend HTML/CSS/JS, backend PHP e MySQL.
 - Evitar retorno acidental para Python/Django no backend.

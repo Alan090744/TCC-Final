@@ -22,14 +22,15 @@ docker compose up --build -d
 
 ## Seguranca
 
-- `APP_ENCRYPTION_KEY` e obrigatoria para criptografar dados sensiveis e videos enviados por upload.
-- Videos de upload ficam em `php/storage/private/videos` e sao servidos por rota autenticada.
+- `APP_ENCRYPTION_KEY` e obrigatoria em producao. Em local/Docker, o backend gera `php/storage/app-local.key` automaticamente fora do Git.
+- Videos de upload ficam em `php/storage/private/videos` e sao servidos por rota autenticada com suporte a HTTP Range.
 - URLs externas de video ficam desativadas por padrao porque nao podem ser criptografadas pelo backend.
 - O backend usa PDO com prepared statements para proteger consultas contra SQL Injection.
 - O backend valida e limpa entradas antes de gravar no banco, mesmo quando o frontend ja validou.
 - Campos de texto bloqueiam marcacoes perigosas como `<script>`, `iframe`, `svg`, `onerror=`, `javascript:` e `data:text/html`.
 - Notas, URLs, e-mails, nomes, senhas, legendas, feedbacks, chamados e respostas possuem limites de formato/tamanho.
 - Para producao, troque a chave local por um segredo real do provedor.
+- Nao apague `php/storage/app-local.key` se quiser manter dados locais ja criptografados.
 
 ## Validacao dupla
 

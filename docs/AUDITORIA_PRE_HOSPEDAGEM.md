@@ -8,7 +8,7 @@ Esta auditoria revisa o projeto atual com foco em hospedagem real ainda neste me
 
 Status atual: bom para TCC/local, ainda nao pronto para producao real.
 
-Atualizacao de preparacao: o projeto recebeu `DB_MANAGED=true`, `docker-compose.prod.yml`, `.env.production.example`, limites PHP de upload em `docker/php/uploads.ini` e guia `DEPLOY_HOSTINGER_TCC.md`.
+Atualizacao de preparacao: o projeto recebeu `DB_MANAGED=true`, `docker-compose.prod.yml`, `.env.production.example`, limites PHP de upload em `docker/php/uploads.ini`, guia `docs/DEPLOY_HOSTINGER_TCC.md`, chave local fora do Git e streaming de video com HTTP Range.
 
 Pontos positivos:
 
@@ -18,11 +18,11 @@ Pontos positivos:
 - Senhas sao salvas com `password_hash`.
 - Login tem token com expiracao e limite de tentativas.
 - Dados sensiveis e videos enviados por upload sao criptografados em repouso.
-- Videos enviados por upload ficam em storage privado e sao servidos por rota autenticada.
+- Videos enviados por upload ficam em storage privado e sao servidos por rota autenticada com suporte a HTTP Range.
 - `npm audit --omit=dev` retornou 0 vulnerabilidades.
 - `npm.cmd run check:js` passou.
 - `docker compose exec -T backend php -l /app/php/app.php` passou.
-- `scripts/security-audit.ps1` manteve nota tecnica de 78%.
+- `scripts/security-audit.ps1` subiu a nota tecnica para 85% depois da retirada da chave fixa e melhoria de streaming.
 
 ## Arquivos e areas revisadas
 
@@ -47,7 +47,7 @@ Pontos positivos:
 - `js/vlibras-accessibility.js`
 - Paginas em `html/`
 - Estilos em `css/`
-- Documentacao em `README.md`, `BOAS_PRATICAS_CODIGO.md`, `SEGURANCA_AUDITORIA.md`, `database/README.md` e `ANALISE_DETALHADA_PROJETO.md`
+- Documentacao em `README.md`, `docs/BOAS_PRATICAS_CODIGO.md`, `docs/SEGURANCA_AUDITORIA.md`, `database/README.md` e `docs/ANALISE_DETALHADA_PROJETO.md`
 - Arquivos ignorados locais: `php/.env` e `tools/`
 
 ## Prioridade maxima antes de hospedar
@@ -78,7 +78,7 @@ Correcao recomendada:
 
 ### 2. Segredos fora do repositorio
 
-Problema: `docker-compose.yml` contem senha local e `APP_ENCRYPTION_KEY` de exemplo. Isso e aceitavel para TCC/local, mas nao para producao.
+Problema original: `docker-compose.yml` continha senha local e `APP_ENCRYPTION_KEY` de exemplo. A chave fixa ja foi removida do Compose; as senhas locais do MySQL continuam apenas para ambiente local/TCC.
 
 Correcao recomendada:
 

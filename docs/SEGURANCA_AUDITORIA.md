@@ -1,24 +1,24 @@
 # Auditoria de seguranca - CPS Academy
 
 Data da auditoria: 2026-08-10
-Ultima atualizacao: 2026-08-10
+Ultima atualizacao: 2026-08-19
 
 ## Nota atual
 
-**78% / 100%**
+**85% / 100%**
 
-Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia e validacao dupla de entradas, mas ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia, validacao dupla de entradas, chave local fora do Git e streaming de video com suporte a HTTP Range. Ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
 
-A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, segredo fora do repositorio, varredura de malware em uploads e rotina de backup.
+A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, varredura de malware em uploads, rotina de backup e troca do servidor embutido do PHP por Nginx + PHP-FPM.
 
 ## O que foi corrigido
 
 1. O MySQL roda apenas na rede interna do Docker e nao publica porta para o usuario.
 2. O backend e o frontend sobem por Docker Compose com separacao de containers.
-3. O backend passou a exigir `APP_ENCRYPTION_KEY`.
+3. O backend passou a exigir chave de criptografia em producao e gerar uma chave local fora do Git em `php/storage/app-local.key` para Docker/desenvolvimento.
 4. Dados pessoais de usuario passaram a ser criptografados em repouso: e-mail fica criptografado e pesquisavel por HMAC, nome, sobrenome e avatar ficam criptografados.
 5. Textos sensiveis de aulas, legendas, suporte e feedback de avaliacao passaram a ser criptografados antes de ir para o banco.
-6. Uploads de video de professor passaram a ser criptografados com AES-256-GCM.
+6. Uploads de video de professor passaram a ser criptografados. Textos usam AES-256-GCM e videos novos usam criptografia em blocos com `sodium_crypto_secretstream_xchacha20poly1305`, mantendo compatibilidade com videos antigos em AES-256-GCM.
 7. Videos enviados por upload sairam da pasta publica e passaram para `php/storage/private/videos`.
 8. Videos protegidos passaram a ser servidos por rota autenticada: `/api/v1/learning/lessons/{id}/video/`.
 9. Acesso ao video agora exige aluno matriculado ou professor dono do curso/aula.
@@ -34,24 +34,28 @@ A nota permanece nessa faixa porque os itens de maior peso para producao real ai
 19. Foram adicionados limites de tamanho e tipo para e-mail, senha, nome, URL, assunto, mensagem, feedback, legendas, imagem e video.
 20. Entradas com marcacoes perigosas como `<script>`, `iframe`, `svg`, `onerror=`, `javascript:` e `data:text/html` passam a ser recusadas.
 21. Foi validado na pratica que uma tentativa de criar chamado com `<script>alert(1)</script>` recebe HTTP 400 do backend.
-22. `BOAS_PRATICAS_CODIGO.md` foi criado com regras permanentes para validacao dupla, uso seguro de `innerHTML`, prepared statements, criptografia e checklist antes de publicar alteracoes.
+22. `docs/BOAS_PRATICAS_CODIGO.md` foi criado com regras permanentes para validacao dupla, uso seguro de `innerHTML`, prepared statements, criptografia e checklist antes de publicar alteracoes.
+23. `docker-compose.yml` deixou de versionar `APP_ENCRYPTION_KEY`.
+24. A rota de video passou a aceitar `Range` e responder HTTP 206, permitindo que o player avance/volte sem baixar o arquivo inteiro.
+25. O frontend deixou de transformar video protegido em Blob inteiro e passou a usar a URL autenticada diretamente no player.
+26. Os documentos tecnicos foram movidos para `docs/`, deixando a raiz do repositorio mais limpa.
 
 ## Riscos ainda existentes
 
 ### Alta prioridade
 
 1. **HTTPS ainda nao esta configurado para producao.** Em hospedagem real, todo acesso precisa usar HTTPS para proteger token, login e dados em transito.
-2. **A chave `APP_ENCRYPTION_KEY` de exemplo esta no repositorio para ambiente local.** Em producao, gere outra chave e configure como segredo do provedor, fora do GitHub.
-3. **Token ainda fica no `localStorage`.** Isso funciona no prototipo, mas se houver XSS o token pode ser roubado. Em producao, prefira cookie `HttpOnly`, `Secure` e `SameSite`.
+2. **Token ainda fica no `localStorage`.** Isso funciona no prototipo, mas se houver XSS o token pode ser roubado. Em producao, prefira cookie `HttpOnly`, `Secure` e `SameSite`.
+3. **Video protegido usa `access_token` na URL para permitir streaming nativo.** Isso resolve o uso do elemento `<video>` com Range, mas em producao o ideal e trocar para cookie HttpOnly ou URLs assinadas de curta duracao.
 4. **Nao ha antivirus/varredura de malware para upload de video.** O backend valida extensao/MIME e criptografa, mas nao analisa malware.
 5. **Nao ha backup/rotina de recuperacao do MySQL documentada para producao.** O volume Docker protege dados localmente, mas nao substitui backup.
+6. **O servidor de backend ainda usa `php -S` no container.** Serve para TCC/local, mas em producao o recomendado e Nginx + PHP-FPM.
 
 ### Media prioridade
 
-6. **CSP do frontend ainda permite `unsafe-inline`.** Isso facilita manter o prototipo funcionando, mas reduz protecao contra XSS.
-7. **Videos protegidos sao carregados como Blob inteiro no navegador.** Funciona para TCC, mas em producao videos grandes devem usar streaming autenticado ou storage privado com URL assinada.
+7. **CSP do frontend ainda permite `unsafe-inline`.** Isso facilita manter o prototipo funcionando, mas reduz protecao contra XSS.
 8. **Credenciais demo existem por padrao.** Em producao, remova aluno/professor demo ou troque as senhas por segredos fortes.
-9. **Docker Compose usa senhas locais fixas.** Correto para ambiente local, inadequado para producao.
+9. **Docker Compose usa senhas locais fixas para MySQL local.** Correto para ambiente local, inadequado para producao.
 10. **Nao ha painel administrativo seguro separado.** Professores usam o fluxo atual; administracao real exigiria trilha propria com permissoes mais finas.
 11. **Validacao do frontend nao substitui validacao do backend.** Esse ponto foi mitigado porque o PHP agora valida de novo, mas deve continuar sendo regra permanente do projeto.
 
@@ -83,7 +87,7 @@ Esse teste valida login de professor/aluno, publicacao de video, video protegido
 
 ## Guia de boas praticas
 
-As regras de codigo limpo e manutencao segura estao documentadas em `BOAS_PRATICAS_CODIGO.md`. Esse guia deve ser lido antes de alterar login, permissao, upload, video, suporte, avaliacao, validacao ou banco de dados.
+As regras de codigo limpo e manutencao segura estao documentadas em `docs/BOAS_PRATICAS_CODIGO.md`. Esse guia deve ser lido antes de alterar login, permissao, upload, video, suporte, avaliacao, validacao ou banco de dados.
 
 ## Validacoes manuais realizadas
 

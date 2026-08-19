@@ -37,6 +37,7 @@ O backend antigo em Python/Django foi removido. Novas funcionalidades de servido
 - Dados sensiveis devem continuar passando pela camada de criptografia antes de gravar.
 - Erros internos nao devem mostrar detalhes de banco ou stack trace ao usuario.
 - Permissoes devem ser verificadas no backend, nunca apenas no frontend.
+- Nao versionar `APP_ENCRYPTION_KEY`; em local/Docker a chave deve ser gerada no storage, e em producao deve vir de segredo do provedor.
 
 ### Validacao
 
@@ -64,6 +65,15 @@ Quando criar um endpoint novo, defina:
 - Evite criar tabela ou coluna sem documentar o motivo.
 - Se mudar estrutura de tabela em `php/app.php`, atualize tambem a documentacao.
 - Nao confie em validacao do navegador para proteger o banco.
+- O arquivo `php/storage/app-local.key` nao deve ser apagado se existirem dados locais criptografados que precisam ser mantidos.
+
+### Videos protegidos
+
+- Novos uploads devem continuar usando criptografia em blocos.
+- A rota de video deve manter suporte a `Range`/HTTP 206 para permitir avancar e voltar no player.
+- O frontend nao deve voltar a baixar videos protegidos como Blob inteiro.
+- Antes de alterar upload, player ou rota de video, rode `npm.cmd run verify:flows`.
+- Para producao real, planeje trocar o servidor `php -S` por Nginx + PHP-FPM e avaliar cookie HttpOnly ou URL assinada curta para acesso ao video.
 
 ## Frontend JavaScript
 

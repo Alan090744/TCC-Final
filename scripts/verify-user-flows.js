@@ -131,6 +131,17 @@ async function publishEncryptedVideo(teacher, student, course) {
   const streamedVideo = Buffer.from(await videoResponse.arrayBuffer());
   assert(streamedVideo.length === videoBuffer.length, "Video descriptografado voltou com tamanho inesperado.");
 
+  const browserVideoUrl = new URL(videoUrl);
+  browserVideoUrl.searchParams.set("access_token", student.token);
+  const rangeResponse = await fetch(browserVideoUrl, {
+    headers: { Range: "bytes=0-99" },
+  });
+  assert(rangeResponse.status === 206, `Video protegido nao respondeu HTTP 206 para Range: ${rangeResponse.status}.`);
+  assert(
+    (rangeResponse.headers.get("content-range") || "").startsWith("bytes 0-99/"),
+    "Video protegido nao retornou Content-Range esperado.",
+  );
+
   return lesson;
 }
 
@@ -240,7 +251,7 @@ async function main() {
 
   console.log("OK frontend ativo");
   console.log("OK login professor/aluno");
-  console.log("OK video publicado, armazenado como protegido e acessivel por aluno matriculado");
+  console.log("OK video publicado, protegido, acessivel por aluno matriculado e com suporte a HTTP Range");
   console.log("OK progresso da aula salvo");
   console.log("OK duvida do aluno respondida pelo professor");
   console.log("OK nota e feedback salvos no MySQL e visiveis para aluno/professor");

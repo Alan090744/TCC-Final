@@ -11,6 +11,7 @@ O container MySQL nao publica a porta `3306` para a maquina host. O usuario aces
 - Imagem: MySQL 8.0 Community.
 - Usuario da aplicacao: `cps_academy`.
 - Volume persistente: `mysql_data`.
+- Chave local de criptografia: `php/storage/app-local.key`, gerada automaticamente fora do Git.
 - Acesso externo: nenhum mapeamento `3306:3306`.
 - Acesso permitido: backend PHP dentro da rede Docker.
 
@@ -28,7 +29,7 @@ Para desenvolvimento local, esse MySQL e gratuito: ele usa a imagem oficial do M
 
 O volume `mysql_data` guarda o banco `cps_academy`. Parar os containers nao apaga os dados:
 
-Dados sensiveis gravados pela aplicacao sao criptografados antes de entrar no banco. Ainda assim, em producao voce deve proteger backups, chave de criptografia e acesso ao servidor.
+Dados sensiveis gravados pela aplicacao sao criptografados antes de entrar no banco. Ainda assim, em producao voce deve proteger backups, chave de criptografia e acesso ao servidor. Se apagar o volume privado que contem `app-local.key`, dados locais ja criptografados podem ficar ilegiveis.
 
 ```powershell
 docker compose down
@@ -56,7 +57,7 @@ Protecoes aplicadas:
 - PDO com prepared statements para proteger contra SQL Injection.
 - Validacao de campos no backend antes de gravar.
 - Criptografia de e-mail, nome, avatar, textos sensiveis, legendas, suporte, feedbacks e videos enviados por upload.
-- Videos armazenados em `php/storage/private/videos`, servidos apenas por rota autenticada.
+- Videos armazenados em `php/storage/private/videos`, servidos apenas por rota autenticada e com suporte a HTTP Range.
 - MySQL sem porta publica no Docker Compose.
 
 ## Cuidados para producao
