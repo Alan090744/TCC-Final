@@ -54,6 +54,31 @@ Um engenheiro de software revisou principalmente o backend e apontou pontos posi
 - Otimizar consultas SQL com JOIN/GROUP BY onde houver N+1 perceptivel.
 - Criar backup automatizado e varredura de malware para uploads.
 
+## Registro de benchmark e stress da API
+
+### Motivo
+
+Foi solicitado medir quanto a API aguenta simulando uma plateia grande, com foco em 500 usuarios simultaneos acessando cursos, sessao autenticada, suporte e video protegido.
+
+### O que foi feito
+
+1. Foi criado `scripts/benchmark-api.js` para gerar carga controlada sem depender de instalacao externa.
+2. Foi adicionado o comando `npm.cmd run benchmark:api` no `package.json`.
+3. O benchmark faz healthcheck do frontend, login como professor e aluno, matricula o aluno no curso, publica um video novo como professor e usa esse video no teste.
+4. O script mistura requisicoes de cursos, detalhe de curso, `/auth/me/`, suporte e video protegido com HTTP Range.
+5. Foi criado `docs/BENCHMARK_API.md` com comandos, resultados e interpretacao.
+
+### Resultado medido em Docker local
+
+- 100 usuarios virtuais: 100.0% de sucesso, p95 de 2810 ms.
+- 200 usuarios virtuais: 98.4% de sucesso, p95 de 9003 ms.
+- 300 usuarios virtuais: 90.3% de sucesso, p95 de 15006 ms.
+- 500 usuarios virtuais: 53.3% de sucesso, p95 de 15155 ms.
+
+### Conclusao
+
+O projeto esta bom para desenvolvimento e apresentacao controlada, mas o backend atual nao sustenta 500 usuarios simultaneos no Docker local. O gargalo principal e o servidor embutido `php -S`, que nao e adequado para alta concorrencia. Para buscar 500 usuarios com mais estabilidade, o proximo passo e usar Nginx + PHP-FPM em ambiente de hospedagem e repetir o benchmark no servidor real.
+
 ## Registro de dockerizacao: um comando para frontend, backend e banco
 
 ### Objetivo

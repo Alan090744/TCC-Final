@@ -10,6 +10,8 @@ Status atual: bom para TCC/local, ainda nao pronto para producao real.
 
 Atualizacao de preparacao: o projeto recebeu `DB_MANAGED=true`, `docker-compose.prod.yml`, `.env.production.example`, limites PHP de upload em `docker/php/uploads.ini`, guia `docs/DEPLOY_HOSTINGER_TCC.md`, chave local fora do Git e streaming de video com HTTP Range.
 
+Atualizacao de benchmark em 2026-08-19: foi criado `scripts/benchmark-api.js` e o relatorio `docs/BENCHMARK_API.md`. No Docker local, a API ficou estavel com 100 usuarios virtuais, ficou no limite com 200, saturou em 300 e nao sustentou 500 usuarios simultaneos. A prioridade de hospedagem continua sendo trocar `php -S` por Nginx + PHP-FPM antes de prometer alta concorrencia.
+
 Pontos positivos:
 
 - Frontend, backend PHP e MySQL sobem pelo Docker Compose.

@@ -16,6 +16,7 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 - Guia de deploy para apresentacao em `docs/DEPLOY_HOSTINGER_TCC.md`.
 - Auditoria pre-hospedagem em `docs/AUDITORIA_PRE_HOSPEDAGEM.md`.
 - Relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md`.
+- Benchmark e stress da API em `docs/BENCHMARK_API.md`.
 - Padrao de mensagens Git em `docs/CONVENTIONAL_COMMITS.md`.
 
 ## Rodar com Docker
@@ -136,6 +137,28 @@ npm.cmd run verify:flows
 ```
 
 Esse teste entra como professor e aluno, publica uma videoaula com upload, confirma que o video fica protegido por rota autenticada, valida suporte a HTTP Range, registra progresso do aluno, abre uma duvida, responde como professor, salva nota/feedback e confirma que aluno e professor conseguem consultar os dados gravados no MySQL.
+
+### Benchmark e stress da API
+
+Com o Docker ligado, rode:
+
+```powershell
+npm.cmd run benchmark:api
+```
+
+Por padrao, o script simula 500 usuarios virtuais por 20 segundos, com entrada gradual de 8 segundos. Ele mede cursos, detalhe de curso, sessao autenticada, suporte e video protegido com HTTP Range.
+
+Para um teste mais leve:
+
+```powershell
+npm.cmd run benchmark:api -- --users 100 --duration 15
+```
+
+Os resultados do teste local de 500 usuarios virtuais ficam documentados em:
+
+```text
+docs/BENCHMARK_API.md
+```
 
 ## Boas praticas de programacao
 
