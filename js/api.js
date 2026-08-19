@@ -379,6 +379,10 @@
         course: courseId,
         student: studentId,
         score,
+        status: cleanText(payload?.status || "", {
+          fieldName: "status da avaliacao",
+          maxLength: 30,
+        }),
         feedback: cleanText(payload?.feedback || "", {
           fieldName: "feedback da avaliacao",
           maxLength: 1200,

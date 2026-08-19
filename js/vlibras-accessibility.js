@@ -1,7 +1,7 @@
 (function () {
   const VLibrasAppUrl = "https://vlibras.gov.br/app";
   const VLibrasScriptUrl = `${VLibrasAppUrl}/vlibras-plugin.js`;
-  const SiteTutorialSeenKey = "cpsInteractiveTutorialSeenV1";
+  const TutorialSeenPrefix = "cpsInteractiveTutorialSeenV2:";
   const pageName = window.location.pathname.split("/").pop() || "site.html";
 
   const pageTours = {
@@ -35,10 +35,10 @@
             "Leva para o login do aluno. O aluno acessa cursos, aulas, progresso e suporte.",
         },
         {
-          selector: ".hero-buttons .primary",
+          selector: '.hero-buttons .primary[href*="login.html"]',
           title: "Comece Agora",
           text:
-            "Abre a página de cursos para o usuário escolher uma trilha e iniciar os estudos.",
+            "Leva o usuário para o login de aluno antes de acessar os cursos.",
         },
         {
           selector: ".hero-buttons .secondary",
@@ -59,10 +59,10 @@
             "Cada card mostra nome, nível, duração e quantidade de alunos. O botão Ver Curso abre a página da aula.",
         },
         {
-          selector: ".learning .accordion",
+          selector: ".curriculum-grid",
           title: "O que você vai aprender",
           text:
-            "Esta seção resume os assuntos estudados. O usuário pode abrir cada item para ver mais detalhes.",
+            "Esta seção resume os assuntos estudados em uma grade de cards igual ao catálogo de cursos.",
         },
         {
           selector: "[vw-access-button]",
@@ -100,6 +100,12 @@
           title: "Entrar como aluno",
           text:
             "Este botão autentica o aluno e abre a área de cursos e aulas.",
+        },
+        {
+          selector: "[data-open-register]",
+          title: "Cadastre-se",
+          text:
+            "Abre o formulário para criar uma nova conta de aluno.",
         },
         {
           selector: 'label[for="role-professor"]',
@@ -259,7 +265,7 @@
           selector: ".student-list",
           title: "Lista de alunos",
           text:
-            "Cada card mostra aluno, curso, progresso e nota atual.",
+            "A tabela mostra aluno, curso, progresso, conclusão, nota e status.",
         },
         {
           selector: "[data-evaluate-student]",
@@ -309,6 +315,7 @@
   };
 
   const tour = pageTours[pageName] || pageTours["site.html"];
+  const tutorialSeenKey = `${TutorialSeenPrefix}${pageName}`;
 
   function createButton(className, label, iconClass) {
     const button = document.createElement("button");
@@ -328,7 +335,7 @@
 
   function hasSeenSiteTutorial() {
     try {
-      return localStorage.getItem(SiteTutorialSeenKey) === "true";
+      return localStorage.getItem(tutorialSeenKey) === "true";
     } catch (error) {
       return false;
     }
@@ -336,7 +343,7 @@
 
   function markSiteTutorialAsSeen() {
     try {
-      localStorage.setItem(SiteTutorialSeenKey, "true");
+      localStorage.setItem(tutorialSeenKey, "true");
     } catch (error) {}
   }
 
@@ -368,6 +375,7 @@
       window.__cpsVLibrasReady = true;
       new window.VLibras.Widget(VLibrasAppUrl);
       document.documentElement.classList.add("vlibras-ready");
+      document.documentElement.classList.remove("vlibras-unavailable");
       return true;
     }
 
@@ -621,7 +629,7 @@
       document.documentElement.classList.add("accessibility-tour-active");
       showStep(0);
 
-      if (fromAutoStart && pageName === "site.html") {
+      if (fromAutoStart) {
         markSiteTutorialAsSeen();
       }
     }
@@ -697,7 +705,7 @@
     panel.append(head, body);
     document.body.append(overlay, highlight, toggle, panel);
 
-    if (tour.autoStart && !hasSeenSiteTutorial()) {
+    if (!hasSeenSiteTutorial()) {
       window.setTimeout(() => startTour(true), 700);
     }
 

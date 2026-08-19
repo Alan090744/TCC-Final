@@ -41,6 +41,7 @@
         lastName: session.lastName || "",
         theme: session.theme === "dark" ? "dark" : "light",
         avatarImage: session.avatarImage || "",
+        accessibility: Object.assign({}, session.accessibility || {}),
       };
 
       localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferencesByEmail));

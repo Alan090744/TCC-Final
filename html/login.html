@@ -95,7 +95,95 @@
             Entrar
           </button>
           <p class="login-feedback" role="status" aria-live="polite"></p>
+          <button class="register-link" type="button" data-open-register>
+            Não tem conta? Cadastre-se
+          </button>
           <p class="access-note">Acesso exclusivo para alunos autorizados.</p>
+        </form>
+        <form class="register-form" data-register-form hidden aria-label="Cadastro de aluno">
+          <div class="form-heading">
+            <h2>Cadastre-se</h2>
+            <p>Crie uma conta de aluno para acessar os cursos</p>
+          </div>
+          <label class="field">
+            <span>
+              <i class="fa-regular fa-user"></i>
+              Nome
+            </span>
+            <input
+              type="text"
+              name="first_name"
+              placeholder="Seu nome"
+              autocomplete="given-name"
+              maxlength="60"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-regular fa-user"></i>
+              Sobrenome
+            </span>
+            <input
+              type="text"
+              name="last_name"
+              placeholder="Seu sobrenome"
+              autocomplete="family-name"
+              maxlength="80"
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-regular fa-envelope"></i>
+              E-mail
+            </span>
+            <input
+              type="email"
+              name="email"
+              placeholder="seu.email@etec.sp.gov.br"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-solid fa-lock"></i>
+              Senha
+            </span>
+            <input
+              type="password"
+              name="senha"
+              placeholder="Mínimo 4 caracteres"
+              autocomplete="new-password"
+              maxlength="128"
+              minlength="4"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>
+              <i class="fa-solid fa-lock"></i>
+              Confirmar senha
+            </span>
+            <input
+              type="password"
+              name="confirmar_senha"
+              placeholder="Repita sua senha"
+              autocomplete="new-password"
+              maxlength="128"
+              minlength="4"
+              required
+            />
+          </label>
+          <button type="submit" class="submit-btn">
+            <i class="fa-solid fa-user-plus"></i>
+            Criar conta
+          </button>
+          <p class="login-feedback" role="status" aria-live="polite"></p>
+          <button class="register-link" type="button" data-close-register>
+            Já tenho conta
+          </button>
         </form>
         <form class="login-form professor-form" action="site.html">
           <span class="access-chip">
@@ -157,4 +245,3 @@
       </div>
     </div></body>
 </html>
-

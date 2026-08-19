@@ -10,6 +10,12 @@
     initials: "AL",
     theme: "light",
     avatarImage: "",
+    accessibility: {
+      highContrast: false,
+      largeText: false,
+      readableFont: false,
+      reducedMotion: false,
+    },
   };
   const AVATAR_CANVAS_SIZE = 192;
   const localHosts = new Set(["localhost", "127.0.0.1", ""]);
@@ -40,7 +46,9 @@
         return null;
       }
 
-      return Object.assign({}, DEFAULT_SESSION, stored || {});
+      const session = Object.assign({}, DEFAULT_SESSION, stored || {});
+      session.accessibility = normalizeAccessibility(stored.accessibility);
+      return session;
     } catch (error) {
       localStorage.removeItem(STORAGE_KEY);
       return null;
@@ -49,6 +57,10 @@
 
   function writeSession(session) {
     return accountStore.saveSession(session);
+  }
+
+  function normalizeAccessibility(accessibility) {
+    return Object.assign({}, DEFAULT_SESSION.accessibility, accessibility || {});
   }
 
   function revokeSessionToken(session) {
@@ -167,6 +179,26 @@
     const isDarkTheme = session.theme === "dark";
     document.body.classList.toggle("account-theme-dark", isDarkTheme);
     document.documentElement.classList.toggle("account-theme-dark", isDarkTheme);
+
+    const accessibility = normalizeAccessibility(session.accessibility);
+    const accessibilityClasses = {
+      "cps-a11y-high-contrast": accessibility.highContrast,
+      "cps-a11y-large-text": accessibility.largeText,
+      "cps-a11y-readable-font": accessibility.readableFont,
+      "cps-a11y-reduced-motion": accessibility.reducedMotion,
+    };
+
+    Object.entries(accessibilityClasses).forEach(([className, enabled]) => {
+      document.body.classList.toggle(className, Boolean(enabled));
+      document.documentElement.classList.toggle(className, Boolean(enabled));
+    });
+
+    widget.querySelectorAll("[data-a11y]").forEach((button) => {
+      const key = button.dataset.a11y;
+      const enabled = Boolean(accessibility[key]);
+      button.classList.toggle("active", enabled);
+      button.setAttribute("aria-pressed", enabled ? "true" : "false");
+    });
   }
 
   function setView(widget, viewName) {
@@ -233,6 +265,26 @@
               <button class="theme-option" type="button" data-theme="dark">
                 <i class="fa-regular fa-moon"></i>
                 Escuro
+              </button>
+            </div>
+
+            <div class="accessibility-title"><i class="fa-solid fa-universal-access"></i> Acessibilidade</div>
+            <div class="accessibility-options">
+              <button class="accessibility-option" type="button" data-a11y="largeText" aria-pressed="false">
+                <i class="fa-solid fa-text-height"></i>
+                Texto maior
+              </button>
+              <button class="accessibility-option" type="button" data-a11y="highContrast" aria-pressed="false">
+                <i class="fa-solid fa-circle-half-stroke"></i>
+                Alto contraste
+              </button>
+              <button class="accessibility-option" type="button" data-a11y="reducedMotion" aria-pressed="false">
+                <i class="fa-solid fa-person-walking-arrow-loop-left"></i>
+                Menos movimento
+              </button>
+              <button class="accessibility-option" type="button" data-a11y="readableFont" aria-pressed="false">
+                <i class="fa-solid fa-font"></i>
+                Fonte simples
               </button>
             </div>
           </div>
@@ -637,6 +689,22 @@
     widget.querySelectorAll("[data-theme]").forEach((button) => {
       button.addEventListener("click", () => {
         session = Object.assign({}, session, { theme: button.dataset.theme });
+        writeSession(session);
+        applySession(widget, session);
+      });
+    });
+
+    widget.querySelectorAll("[data-a11y]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const key = button.dataset.a11y;
+        const accessibility = normalizeAccessibility(session.accessibility);
+
+        if (!Object.prototype.hasOwnProperty.call(accessibility, key)) {
+          return;
+        }
+
+        accessibility[key] = !accessibility[key];
+        session = Object.assign({}, session, { accessibility });
         writeSession(session);
         applySession(widget, session);
       });

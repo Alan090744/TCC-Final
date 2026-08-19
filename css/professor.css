@@ -1245,3 +1245,114 @@ body.account-theme-dark .answer-form input:focus {
   border-color: #9c87ff;
   box-shadow: 0 0 0 4px rgba(156, 135, 255, 0.16);
 }
+
+.student-table-wrap {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 22px rgba(27, 44, 82, 0.05);
+  overflow-x: auto;
+}
+
+.student-table {
+  border-collapse: collapse;
+  min-width: 920px;
+  width: 100%;
+}
+
+.student-table th,
+.student-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 16px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.student-table th {
+  background: #f5f8ff;
+  color: #60708b;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.student-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.student-table tbody tr:hover {
+  background: #fbfdff;
+}
+
+.student-cell {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  min-width: 230px;
+}
+
+.student-table .avatar {
+  height: 44px;
+  width: 44px;
+}
+
+.student-table .student-copy h3 {
+  font-size: 14px;
+}
+
+.student-table .student-copy p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.student-table .progress-box,
+.student-table .grade-box {
+  justify-items: start;
+}
+
+.student-table .outline-button {
+  min-width: 82px;
+}
+
+.evaluation-status.status-approved {
+  background: #dff8e9;
+  color: #159646;
+}
+
+.evaluation-status.status-failed {
+  background: #ffe1e7;
+  color: #be123c;
+}
+
+.evaluation-status.status-pending {
+  background: #fff0c9;
+  color: #a15c00;
+}
+
+.evaluation-status.status-review {
+  background: #e8f0ff;
+  color: #355cc8;
+}
+
+body.account-theme-dark .student-table-wrap {
+  background: #101a30;
+  border-color: #3a5d8e;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+
+body.account-theme-dark .student-table th {
+  background: #172744;
+  color: #c8d4ea;
+}
+
+body.account-theme-dark .student-table th,
+body.account-theme-dark .student-table td {
+  border-color: #304d78;
+}
+
+body.account-theme-dark .student-table tbody tr:hover {
+  background: #15233f;
+}

@@ -105,36 +105,29 @@
                 <option value="Tailwind CSS Masterclass">Tailwind CSS Masterclass</option>
               </select>
             </label>
-
-            <label class="form-field">
-              <span>Selecionar T&oacute;pico</span>
-              <select data-topic-select required>
-                <option value="">Selecione um curso primeiro</option>
-              </select>
-            </label>
           </div>
 
           <div class="form-field">
             <span>Fonte do Vídeo</span>
             <div class="source-toggle" role="group" aria-label="Fonte do video">
-              <button class="active" type="button" data-source-option="url">
-                <i class="fa-solid fa-link"></i>
-                URL do YouTube
-              </button>
-              <button type="button" data-source-option="upload">
+              <button class="active" type="button" data-source-option="upload">
                 <i class="fa-solid fa-upload"></i>
                 Enviar do PC
+              </button>
+              <button type="button" data-source-option="url">
+                <i class="fa-solid fa-link"></i>
+                URL do YouTube
               </button>
             </div>
           </div>
 
-          <label class="form-field" data-url-field>
+          <label class="form-field" data-url-field hidden>
             <span>URL do Vídeo</span>
             <input type="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="2048" data-video-url />
           </label>
 
-          <label class="file-drop" data-upload-field hidden>
-            <input type="file" accept="video/*" data-video-file hidden />
+          <label class="file-drop" data-upload-field>
+            <input type="file" accept=".mp4,.m4v,.mov,.webm,video/mp4,video/quicktime,video/webm" data-video-file hidden />
             <i class="fa-solid fa-cloud-arrow-up"></i>
             <span data-file-label>Escolha um arquivo de video</span>
           </label>

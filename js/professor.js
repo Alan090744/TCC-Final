@@ -1,66 +1,12 @@
 (function () {
   const api = window.CPSApi;
   const validation = window.CPSValidation;
-  const courseTopics = {
-    "HTML & CSS Completo": [
-      "Introdu\u00e7\u00e3o ao HTML e CSS",
-      "HTML Sem\u00e2ntico",
-      "CSS Posicionamento e Layout",
-      "Flexbox na pr\u00e1tica",
-      "CSS Grid completo",
-      "Projeto Final Landing Page",
-    ],
-    "JavaScript do Zero ao Avan\u00e7ado": [
-      "Fundamentos do JavaScript",
-      "Fun\u00e7\u00f5es e Escopo",
-      "DOM e eventos",
-      "Fetch API e Promises",
-      "Projeto final",
-    ],
-    "React & TypeScript": [
-      "Componentes e props",
-      "Hooks essenciais",
-      "TypeScript no React",
-      "Estado global",
-    ],
-    "Node.js & Express": [
-      "Criando APIs REST",
-      "Rotas e middlewares",
-      "Autentica\u00e7\u00e3o",
-      "Persist\u00eancia de dados",
-    ],
-    "Python & Django": [
-      "Models e migrations",
-      "Views e rotas",
-      "Django REST Framework",
-      "Deploy",
-    ],
-    "Banco de Dados SQL & NoSQL": [
-      "Modelagem de dados",
-      "Consultas SQL",
-      "PostgreSQL e MySQL",
-      "MongoDB na pr\u00e1tica",
-    ],
-    "Figma para Developers": [
-      "Interface do Figma",
-      "Componentes e estilos",
-      "Prot\u00f3tipos naveg\u00e1veis",
-      "Design handoff",
-    ],
-    "UI/UX Design Avan\u00e7ado": [
-      "Pesquisa com usu\u00e1rios",
-      "Arquitetura da informa\u00e7\u00e3o",
-      "Prot\u00f3tipos no Figma",
-      "Design system",
-    ],
-    "Tailwind CSS Masterclass": [
-      "Fundamentos utility-first",
-      "Layout responsivo",
-      "Componentes com Tailwind",
-      "Customiza\u00e7\u00e3o do tema",
-    ],
+  const DEFAULT_LESSON_TOPIC = "Aulas publicadas";
+  const VIDEO_ASPECT_RATIO = {
+    min: 1.3,
+    max: 2.4,
+    label: "paisagem 4:3, 16:9 ou 21:9",
   };
-  let apiCourses = [];
 
   function pulse(element) {
     if (!element) {
@@ -127,6 +73,63 @@
     return file || null;
   }
 
+  function inspectVideoFile(file) {
+    return new Promise((resolve, reject) => {
+      const video = document.createElement("video");
+      const objectUrl = URL.createObjectURL(file);
+      let settled = false;
+
+      function finish(callback, value) {
+        if (settled) {
+          return;
+        }
+
+        settled = true;
+        URL.revokeObjectURL(objectUrl);
+        video.removeAttribute("src");
+        video.load();
+        callback(value);
+      }
+
+      video.preload = "metadata";
+      video.muted = true;
+      video.onloadedmetadata = () => {
+        finish(resolve, {
+          width: video.videoWidth,
+          height: video.videoHeight,
+        });
+      };
+      video.onerror = () => {
+        finish(reject, new Error("Não foi possível ler as dimensões do vídeo."));
+      };
+      video.src = objectUrl;
+    });
+  }
+
+  async function validateVideoAspectRatio(file) {
+    if (!file) {
+      return null;
+    }
+
+    const metadata = await inspectVideoFile(file);
+    const width = Number(metadata.width || 0);
+    const height = Number(metadata.height || 0);
+
+    if (!width || !height) {
+      throw new Error("Não foi possível validar a proporção do vídeo.");
+    }
+
+    const ratio = width / height;
+
+    if (ratio < VIDEO_ASPECT_RATIO.min || ratio > VIDEO_ASPECT_RATIO.max) {
+      throw new Error(
+        `Envie um vídeo em ${VIDEO_ASPECT_RATIO.label}. Proporção detectada: ${width}x${height}.`,
+      );
+    }
+
+    return file;
+  }
+
   function reportInputError(input, message) {
     if (input && input.setCustomValidity && input.reportValidity) {
       input.setCustomValidity(message);
@@ -158,43 +161,6 @@
     if (items.includes(current)) {
       select.value = current;
     }
-  }
-
-  async function getTopicsForCourse(courseTitle) {
-    const fallback = courseTopics[courseTitle] || [];
-
-    if (!api || !courseTitle) {
-      return fallback;
-    }
-
-    const course = apiCourses.find(
-      (item) => api.normalizeText(item.title) === api.normalizeText(courseTitle),
-    );
-
-    if (!course || !course.slug) {
-      return fallback;
-    }
-
-    try {
-      const detail = await api.getCourseBySlug(course.slug);
-      const topics = (detail.modules || []).map((module) => module.title).filter(Boolean);
-      return topics.length ? topics : fallback;
-    } catch (error) {
-      return fallback;
-    }
-  }
-
-  async function setTopicOptions(courseSelect, topicSelect) {
-    if (!courseSelect || !topicSelect) {
-      return;
-    }
-
-    const topics = await getTopicsForCourse(courseSelect.value);
-    setSelectOptions(
-      topicSelect,
-      topics,
-      topics.length ? "Escolha o tópico..." : "Selecione um curso primeiro",
-    );
   }
 
   function buildLessonCard(data) {
@@ -342,19 +308,20 @@
     }
   }
 
-  async function populateCourses(courseSelect, topicSelect) {
+  async function populateCourses(courseSelect) {
     if (!api || !courseSelect) {
-      await setTopicOptions(courseSelect, topicSelect);
       return;
     }
 
     try {
-      apiCourses = await api.getCourses();
-      const courseTitles = apiCourses.map((course) => course.title);
+      const courses = await api.getCourses();
+      const courseTitles = courses.map((course) => course.title);
       setSelectOptions(courseSelect, courseTitles, "Escolha o curso...");
     } catch (error) {}
+  }
 
-    await setTopicOptions(courseSelect, topicSelect);
+  function defaultLessonTopic() {
+    return DEFAULT_LESSON_TOPIC;
   }
 
   function initLessonPublisher() {
@@ -364,7 +331,6 @@
     const closeButton = document.querySelector("[data-close-lesson-form]");
     const titleInput = document.querySelector("[data-lesson-title]");
     const courseSelect = document.querySelector("[data-course-select]");
-    const topicSelect = document.querySelector("[data-topic-select]");
     const urlField = document.querySelector("[data-url-field]");
     const uploadField = document.querySelector("[data-upload-field]");
     const urlInput = document.querySelector("[data-video-url]");
@@ -384,7 +350,7 @@
     const captionEditorFeedback = document.querySelector("[data-caption-editor-feedback]");
     const captionEditorClose = document.querySelector("[data-close-caption-editor]");
     let activeCaptionCard = null;
-    let sourceType = "url";
+    let sourceType = "upload";
 
     if (!publisher || !form || !openButton || !lessonList) {
       return;
@@ -400,6 +366,12 @@
       }
       if (uploadField) {
         uploadField.hidden = type !== "upload";
+      }
+      if (urlInput) {
+        urlInput.required = type === "url";
+      }
+      if (fileInput) {
+        fileInput.required = type === "upload";
       }
       setFeedback(feedback, "", false);
     }
@@ -444,8 +416,7 @@
 
     async function resetForm() {
       form.reset();
-      setSource("url");
-      await setTopicOptions(courseSelect, topicSelect);
+      setSource("upload");
       if (fileLabel) {
         fileLabel.textContent = "Escolha um arquivo de video";
       }
@@ -464,11 +435,6 @@
         resetForm();
       });
 
-    courseSelect &&
-      courseSelect.addEventListener("change", () => {
-        setTopicOptions(courseSelect, topicSelect);
-      });
-
     document.querySelectorAll("[data-source-option]").forEach((button) => {
       button.addEventListener("click", () => {
         setSource(button.dataset.sourceOption);
@@ -477,11 +443,12 @@
     });
 
     fileInput &&
-      fileInput.addEventListener("change", () => {
+      fileInput.addEventListener("change", async () => {
         const file = fileInput.files && fileInput.files[0];
         if (file) {
           try {
             validateVideoFile(file);
+            await validateVideoAspectRatio(file);
           } catch (error) {
             fileInput.value = "";
             if (fileLabel) {
@@ -502,7 +469,7 @@
 
       let title = titleInput ? titleInput.value.trim() : "";
       let course = courseSelect ? courseSelect.value : "";
-      let topic = topicSelect ? topicSelect.value : "";
+      let topic = defaultLessonTopic();
       let url = urlInput ? urlInput.value.trim() : "";
       let file = fileInput && fileInput.files ? fileInput.files[0] : null;
       let captionPtText = captionPt ? captionPt.value.trim() : "";
@@ -521,7 +488,7 @@
           maxLength: 120,
           required: true,
         });
-        topic = cleanTextInput(topic, {
+        topic = cleanTextInput(topic || defaultLessonTopic(), {
           fieldName: "topico",
           maxLength: 120,
           required: true,
@@ -549,14 +516,15 @@
           });
         } else if (file) {
           file = validateVideoFile(file);
+          await validateVideoAspectRatio(file);
         }
       } catch (error) {
         setFeedback(feedback, error.message || "Revise os dados da aula.", true);
         return;
       }
 
-      if (!title || !course || !topic) {
-        setFeedback(feedback, "Preencha título, curso e tópico.", true);
+      if (!title || !course) {
+        setFeedback(feedback, "Preencha título e curso.", true);
         return;
       }
 
@@ -730,7 +698,7 @@
       }
     });
 
-    populateCourses(courseSelect, topicSelect);
+    populateCourses(courseSelect);
     loadTeacherLessons(lessonList);
   }
 
@@ -959,6 +927,49 @@
     return Number.isInteger(number) ? String(number) : number.toFixed(1);
   }
 
+  function defaultAssessmentStatus(score) {
+    const grade = Number(score);
+
+    if (!Number.isFinite(grade)) {
+      return "pending";
+    }
+
+    if (grade >= 6) {
+      return "approved";
+    }
+
+    if (grade < 5) {
+      return "failed";
+    }
+
+    return "review";
+  }
+
+  function assessmentStatus(record) {
+    return record?.assessment?.status || defaultAssessmentStatus(record?.assessment?.score);
+  }
+
+  function statusLabel(status) {
+    return (
+      {
+        approved: "Aprovado",
+        failed: "Reprovado",
+        pending: "Pendente",
+        review: "Precisa revisar",
+      }[status] || "Pendente"
+    );
+  }
+
+  function renderEvaluationStatus(element, status) {
+    if (!element) {
+      return;
+    }
+
+    const value = status || "pending";
+    element.className = `status evaluation-status status-${value}`;
+    element.textContent = statusLabel(value);
+  }
+
   function renderGradeBox(gradeBox, score) {
     if (!gradeBox) {
       return;
@@ -991,10 +1002,12 @@
 
     const score = Number(assessment?.score);
     const feedback = assessment?.feedback || "";
+    const savedStatus = status || assessment?.status || defaultAssessmentStatus(score);
     renderGradeBox(card.querySelector(".grade-box"), score);
     card.dataset.evaluationScore = Number.isFinite(score) ? String(score) : "";
-    card.dataset.evaluationStatus = status || card.dataset.evaluationStatus || "approved";
+    card.dataset.evaluationStatus = savedStatus;
     card.dataset.evaluationFeedback = feedback;
+    renderEvaluationStatus(card.querySelector(".evaluation-status"), savedStatus);
 
     let note = card.querySelector(".evaluation-note");
 
@@ -1027,7 +1040,7 @@
     return article;
   }
 
-  function createStudentCard(record) {
+  function createStudentRow(record) {
     const student = record?.student || {};
     const course = record?.course || {};
     const enrollment = record?.enrollment || {};
@@ -1037,14 +1050,15 @@
       [student.first_name, student.last_name].filter(Boolean).join(" ") ||
       "Aluno";
     const progress = clampPercent(enrollment.progress_percentage);
+    const status = assessmentStatus(record);
 
-    const article = document.createElement("article");
-    article.className = "student-card";
-    article.dataset.studentId = student.id || "";
-    article.dataset.courseId = course.id || "";
-    article.dataset.evaluationScore = assessment?.score != null ? String(assessment.score) : "";
-    article.dataset.evaluationStatus = assessment ? "approved" : "pending";
-    article.dataset.evaluationFeedback = assessment?.feedback || "";
+    const row = document.createElement("tr");
+    row.dataset.studentRow = "";
+    row.dataset.studentId = student.id || "";
+    row.dataset.courseId = course.id || "";
+    row.dataset.evaluationScore = assessment?.score != null ? String(assessment.score) : "";
+    row.dataset.evaluationStatus = status;
+    row.dataset.evaluationFeedback = assessment?.feedback || "";
 
     const avatar = document.createElement("span");
     avatar.className = "avatar";
@@ -1053,9 +1067,10 @@
     const copy = document.createElement("div");
     copy.className = "student-copy";
     const name = document.createElement("h3");
+    name.dataset.studentName = "";
     name.textContent = fullName;
     const detail = document.createElement("p");
-    detail.textContent = `${student.email || "email protegido"} · ${course.title || "Curso"}`;
+    detail.textContent = student.email || "email protegido";
     copy.append(name, detail);
 
     if (assessment?.feedback) {
@@ -1082,14 +1097,77 @@
     gradeBox.className = "grade-box";
     renderGradeBox(gradeBox, assessment?.score);
 
+    const statusBadge = document.createElement("span");
+    renderEvaluationStatus(statusBadge, status);
+
     const button = document.createElement("button");
     button.className = "outline-button";
     button.type = "button";
     button.dataset.evaluateStudent = "";
     button.textContent = "Avaliar";
 
-    article.append(avatar, copy, progressBox, gradeBox, button);
-    return article;
+    const studentCell = document.createElement("td");
+    studentCell.className = "student-cell";
+    studentCell.append(avatar, copy);
+
+    const courseCell = document.createElement("td");
+    courseCell.textContent = course.title || "Curso";
+
+    const progressCell = document.createElement("td");
+    progressCell.appendChild(progressBox);
+
+    const completionCell = document.createElement("td");
+    completionCell.textContent = progress >= 100 ? "Completo" : "Em andamento";
+
+    const gradeCell = document.createElement("td");
+    gradeCell.appendChild(gradeBox);
+
+    const statusCell = document.createElement("td");
+    statusCell.appendChild(statusBadge);
+
+    const actionCell = document.createElement("td");
+    actionCell.appendChild(button);
+
+    row.append(
+      studentCell,
+      courseCell,
+      progressCell,
+      completionCell,
+      gradeCell,
+      statusCell,
+      actionCell,
+    );
+    return row;
+  }
+
+  function createStudentTable(records) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "student-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "student-table";
+    table.innerHTML = `
+      <thead>
+        <tr>
+          <th>Aluno</th>
+          <th>Curso</th>
+          <th>Progresso</th>
+          <th>Conclusão</th>
+          <th>Nota</th>
+          <th>Status</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+    `;
+
+    const body = document.createElement("tbody");
+    records.forEach((record) => {
+      body.appendChild(createStudentRow(record));
+    });
+
+    table.appendChild(body);
+    wrapper.appendChild(table);
+    return wrapper;
   }
 
   async function loadTeacherStudents(studentList) {
@@ -1112,9 +1190,7 @@
         return;
       }
 
-      records.forEach((record) => {
-        studentList.appendChild(createStudentCard(record));
-      });
+      studentList.appendChild(createStudentTable(records));
     } catch (error) {
       studentList.replaceChildren(
         createStudentListMessage(error.message || "Revise o login do professor e tente novamente.", true),
@@ -1133,7 +1209,7 @@
     const message = document.querySelector("[data-evaluation-message]");
     const studentList =
       document.querySelector("[data-student-list]") || document.querySelector(".student-list");
-    let activeCard = null;
+    let activeRow = null;
 
     if (!dialog || !form) {
       return;
@@ -1141,17 +1217,17 @@
 
     function closeDialog() {
       dialog.hidden = true;
-      activeCard = null;
+      activeRow = null;
       setFeedback(message, "", false);
     }
 
     function openDialog(button) {
-      activeCard = button.closest(".student-card");
+      activeRow = button.closest("[data-student-row]");
       const studentName =
-        activeCard?.querySelector(".student-copy h3")?.textContent.trim() || "aluno";
+        activeRow?.querySelector("[data-student-name]")?.textContent.trim() || "aluno";
       const currentGrade =
-        activeCard?.dataset.evaluationScore ||
-        activeCard?.querySelector(".grade-box strong")?.textContent.trim() ||
+        activeRow?.dataset.evaluationScore ||
+        activeRow?.querySelector(".grade-box strong")?.textContent.trim() ||
         "";
 
       if (title) {
@@ -1161,10 +1237,11 @@
         gradeInput.value = String(currentGrade).replace(",", ".").match(/\d+(?:\.\d+)?/)?.[0] || "";
       }
       if (feedbackInput) {
-        feedbackInput.value = activeCard?.dataset.evaluationFeedback || "";
+        feedbackInput.value = activeRow?.dataset.evaluationFeedback || "";
       }
       if (statusSelect) {
-        statusSelect.value = activeCard?.dataset.evaluationStatus || "approved";
+        statusSelect.value = activeRow?.dataset.evaluationStatus || "pending";
+        statusSelect.dataset.touched = "false";
       }
 
       dialog.hidden = false;
@@ -1184,6 +1261,20 @@
       });
 
     closeButton && closeButton.addEventListener("click", closeDialog);
+    statusSelect &&
+      statusSelect.addEventListener("change", () => {
+        statusSelect.dataset.touched = "true";
+      });
+    gradeInput &&
+      gradeInput.addEventListener("input", () => {
+        if (!statusSelect || statusSelect.dataset.touched === "true") {
+          return;
+        }
+
+        const gradeValue = gradeInput.value.trim();
+        statusSelect.value =
+          gradeValue === "" ? "pending" : defaultAssessmentStatus(Number(gradeValue));
+      });
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) {
         closeDialog();
@@ -1216,13 +1307,13 @@
         return;
       }
 
-      if (!activeCard || Number.isNaN(grade) || grade < 0 || grade > 10) {
+      if (!activeRow || Number.isNaN(grade) || grade < 0 || grade > 10) {
         setFeedback(message, "Informe uma nota entre 0 e 10.", true);
         return;
       }
 
-      const courseId = Number(activeCard.dataset.courseId || 0);
-      const studentId = Number(activeCard.dataset.studentId || 0);
+      const courseId = Number(activeRow.dataset.courseId || 0);
+      const studentId = Number(activeRow.dataset.studentId || 0);
 
       if (!api || !api.saveAssessment || !courseId || !studentId) {
         setFeedback(message, "Aluno ou curso nao identificado para salvar no banco.", true);
@@ -1237,9 +1328,10 @@
           courseId,
           studentId,
           score: grade,
+          status,
           feedback,
         });
-        updateStudentCardAssessment(activeCard, saved || { score: grade, feedback }, status);
+        updateStudentCardAssessment(activeRow, saved || { score: grade, status, feedback }, status);
         setFeedback(message, "Avaliacao salva no MySQL.", false);
         window.setTimeout(closeDialog, 650);
       } catch (error) {

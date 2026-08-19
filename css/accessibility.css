@@ -75,6 +75,8 @@
 }
 
 [vw-access-button] {
+  display: block !important;
+  opacity: 1 !important;
   z-index: 100021 !important;
 }
 
@@ -278,4 +280,72 @@ body.account-theme-dark .accessibility-guide-close {
   .accessibility-guide-actions button {
     flex: 1 1 auto;
   }
+}
+
+html.cps-a11y-readable-font body,
+html.cps-a11y-readable-font button,
+html.cps-a11y-readable-font input,
+html.cps-a11y-readable-font textarea,
+html.cps-a11y-readable-font select {
+  font-family: Arial, Verdana, sans-serif !important;
+}
+
+html.cps-a11y-large-text body {
+  font-size: 112.5%;
+}
+
+html.cps-a11y-large-text p,
+html.cps-a11y-large-text li,
+html.cps-a11y-large-text label,
+html.cps-a11y-large-text input,
+html.cps-a11y-large-text textarea,
+html.cps-a11y-large-text select,
+html.cps-a11y-large-text button {
+  font-size: max(1em, 14px);
+}
+
+html.cps-a11y-high-contrast body:not(.account-theme-dark) {
+  color: #07111f !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark {
+  color: #ffffff !important;
+}
+
+html.cps-a11y-high-contrast a,
+html.cps-a11y-high-contrast button,
+html.cps-a11y-high-contrast input,
+html.cps-a11y-high-contrast textarea,
+html.cps-a11y-high-contrast select {
+  outline-color: #ffbf00 !important;
+}
+
+html.cps-a11y-high-contrast .course-card,
+html.cps-a11y-high-contrast .curriculum-card,
+html.cps-a11y-high-contrast .lesson-card,
+html.cps-a11y-high-contrast .student-card,
+html.cps-a11y-high-contrast .support-card,
+html.cps-a11y-high-contrast .account-panel,
+html.cps-a11y-high-contrast .accessibility-guide {
+  border-color: #07111f !important;
+  box-shadow: none !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark .course-card,
+html.cps-a11y-high-contrast body.account-theme-dark .curriculum-card,
+html.cps-a11y-high-contrast body.account-theme-dark .lesson-card,
+html.cps-a11y-high-contrast body.account-theme-dark .student-card,
+html.cps-a11y-high-contrast body.account-theme-dark .support-card,
+html.cps-a11y-high-contrast body.account-theme-dark .account-panel,
+html.cps-a11y-high-contrast body.account-theme-dark .accessibility-guide {
+  border-color: #ffd15c !important;
+}
+
+html.cps-a11y-reduced-motion *,
+html.cps-a11y-reduced-motion *::before,
+html.cps-a11y-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
 }

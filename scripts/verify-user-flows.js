@@ -80,6 +80,35 @@ async function login(credentials, expectedRole) {
   return session;
 }
 
+async function registerStudent() {
+  const now = Date.now();
+  const credentials = {
+    email: `aluno.teste.${now}@etec.sp.gov.br`,
+    password: "2026",
+  };
+  const session = await request("/auth/register/", {
+    method: "POST",
+    body: {
+      first_name: "Aluno",
+      last_name: "Cadastro",
+      email: credentials.email,
+      password: credentials.password,
+      password_confirm: credentials.password,
+    },
+  });
+
+  assert(session.token, "Cadastro de aluno nao retornou token.");
+  assert(session.user?.role === "student", "Cadastro publico criou perfil diferente de aluno.");
+
+  const loggedIn = await login(credentials, "student");
+  assert(
+    Number(loggedIn.user.id) === Number(session.user.id),
+    "Login apos cadastro retornou outro usuario.",
+  );
+
+  return loggedIn;
+}
+
 async function checkFrontend() {
   const response = await fetch(FRONTEND_URL);
   assert(response.ok, `Frontend nao respondeu em ${FRONTEND_URL}.`);
@@ -193,6 +222,7 @@ async function verifySupportFlow(teacher, student, course) {
 async function verifyAssessmentFlow(teacher, student, course) {
   const feedback = `Feedback automatizado ${new Date().toISOString()}`;
   const score = 9.4;
+  const status = "approved";
   const assessment = await request("/teaching/assessments/", {
     method: "POST",
     token: teacher.token,
@@ -200,11 +230,13 @@ async function verifyAssessmentFlow(teacher, student, course) {
       course: course.id,
       student: student.user.id,
       score,
+      status,
       feedback,
     },
   });
 
   assert(Number(assessment.score) === score, "Nota retornada pela API ficou diferente da enviada.");
+  assert(assessment.status === status, "Status retornado pela API ficou diferente do enviado.");
   assert(assessment.feedback === feedback, "Feedback retornado pela API ficou diferente do enviado.");
 
   const studentAssessments = await request("/teaching/assessments/", {
@@ -216,6 +248,7 @@ async function verifyAssessmentFlow(teacher, student, course) {
         Number(item.course_id) === Number(course.id) &&
         Number(item.student_id) === Number(student.user.id) &&
         Number(item.score) === score &&
+        item.status === status &&
         item.feedback === feedback,
     ),
     "Aluno nao conseguiu consultar a propria avaliacao.",
@@ -229,7 +262,8 @@ async function verifyAssessmentFlow(teacher, student, course) {
       (item) =>
         Number(item.course?.id) === Number(course.id) &&
         Number(item.student?.id) === Number(student.user.id) &&
-        Number(item.assessment?.score) === score,
+        Number(item.assessment?.score) === score &&
+        item.assessment?.status === status,
     ),
     "Tela do professor nao receberia a avaliacao salva na lista de alunos.",
   );
@@ -239,6 +273,7 @@ async function main() {
   await checkFrontend();
   const teacher = await login(teacherCredentials, "teacher");
   const student = await login(studentCredentials, "student");
+  await registerStudent();
   const courses = await request("/learning/courses/");
   const course =
     courses.results.find((item) => item.title === "HTML & CSS Completo") || courses.results[0];
@@ -256,10 +291,11 @@ async function main() {
 
   console.log("OK frontend ativo");
   console.log("OK login professor/aluno");
+  console.log("OK cadastro publico cria aluno e permite login");
   console.log("OK video publicado, protegido, acessivel por aluno matriculado e com suporte a HTTP Range");
   console.log("OK progresso da aula salvo");
   console.log("OK duvida do aluno respondida pelo professor");
-  console.log("OK nota e feedback salvos no MySQL e visiveis para aluno/professor");
+  console.log("OK nota, status e feedback salvos no MySQL e visiveis para aluno/professor");
 }
 
 main().catch((error) => {

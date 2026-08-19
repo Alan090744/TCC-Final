@@ -961,6 +961,76 @@
       muteButton.innerHTML = `<i class="fa-solid ${icon}" aria-hidden="true"></i>`;
     }
 
+    function fullscreenElement() {
+      return (
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.msFullscreenElement ||
+        null
+      );
+    }
+
+    function isPlayerFullscreen() {
+      const element = fullscreenElement();
+      return (
+        element === shell ||
+        element === stage ||
+        element === video ||
+        Boolean(element && shell.contains(element)) ||
+        Boolean(video.webkitDisplayingFullscreen)
+      );
+    }
+
+    function syncFullscreenState() {
+      const isFullscreen = isPlayerFullscreen();
+      const label = isFullscreen ? "Sair da tela cheia" : "Abrir em tela cheia";
+      fullscreenButton.setAttribute("aria-label", label);
+      fullscreenButton.setAttribute("aria-pressed", isFullscreen ? "true" : "false");
+      fullscreenButton.title = label;
+      fullscreenButton.innerHTML = `<i class="fa-solid ${
+        isFullscreen ? "fa-compress" : "fa-expand"
+      }" aria-hidden="true"></i>`;
+    }
+
+    async function toggleFullscreen() {
+      try {
+        if (isPlayerFullscreen()) {
+          const exit =
+            document.exitFullscreen ||
+            document.webkitExitFullscreen ||
+            document.msExitFullscreen;
+
+          if (exit) {
+            await exit.call(document);
+          } else if (video.webkitExitFullscreen) {
+            video.webkitExitFullscreen();
+          }
+          syncFullscreenState();
+          return;
+        }
+
+        const target =
+          shell.requestFullscreen || shell.webkitRequestFullscreen || shell.msRequestFullscreen
+            ? shell
+            : video;
+        const request =
+          target.requestFullscreen ||
+          target.webkitRequestFullscreen ||
+          target.msRequestFullscreen;
+
+        if (request) {
+          await request.call(target);
+        } else if (video.webkitEnterFullscreen) {
+          video.webkitEnterFullscreen();
+        }
+
+        syncFullscreenState();
+      } catch (error) {
+        warning.hidden = false;
+        warning.textContent = "Não foi possível alternar a tela cheia neste navegador.";
+      }
+    }
+
     function setCaptionNotice(message) {
       captions.classList.add("is-notice");
       captions.textContent = message;
@@ -1094,13 +1164,12 @@
       video.muted = video.volume === 0;
       syncVolume();
     });
-    fullscreenButton.addEventListener("click", () => {
-      if (shell.requestFullscreen) {
-        shell.requestFullscreen();
-      } else if (video.requestFullscreen) {
-        video.requestFullscreen();
-      }
+    fullscreenButton.addEventListener("click", toggleFullscreen);
+    ["fullscreenchange", "webkitfullscreenchange", "msfullscreenchange"].forEach((eventName) => {
+      document.addEventListener(eventName, syncFullscreenState);
     });
+    video.addEventListener("webkitbeginfullscreen", syncFullscreenState);
+    video.addEventListener("webkitendfullscreen", syncFullscreenState);
     video.addEventListener("loadedmetadata", syncProgress);
     video.addEventListener("loadeddata", () => {
       warning.hidden = true;
@@ -1137,6 +1206,7 @@
     shell.setAttribute("aria-label", `Player da aula ${lesson.title}`);
     syncPlayState();
     syncVolume();
+    syncFullscreenState();
     setCaptionControlsState();
     return shell;
   }

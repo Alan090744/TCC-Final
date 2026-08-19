@@ -42,6 +42,16 @@ input {
   position: relative;
 }
 
+.login-shell.register-open {
+  min-height: 100svh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.login-shell.register-open .hero-copy {
+  display: none;
+}
+
 .login-shell::before {
   background:
     linear-gradient(
@@ -185,7 +195,8 @@ input {
   color: #172554;
 }
 
-.login-form {
+.login-form,
+.register-form {
   align-self: flex-end;
   animation: form-in 0.65s ease 0.08s both;
   display: none;
@@ -195,6 +206,24 @@ input {
 #role-aluno:checked ~ .login-panel .student-form,
 #role-professor:checked ~ .login-panel .professor-form {
   display: block;
+}
+
+.login-panel.register-open .role-switch,
+.login-panel.register-open .student-form,
+.login-panel.register-open .professor-form {
+  display: none;
+}
+
+.login-panel.register-open .register-form {
+  display: block;
+}
+
+.login-panel.register-open {
+  justify-content: flex-start;
+}
+
+.register-form[hidden] {
+  display: none !important;
 }
 
 .access-chip {
@@ -369,6 +398,26 @@ input {
   text-align: center;
 }
 
+.register-link {
+  background: transparent;
+  border: 0;
+  color: rgba(255, 255, 255, 0.84);
+  cursor: pointer;
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  margin-top: 16px;
+  min-height: 32px;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  width: 100%;
+}
+
+.register-link:hover {
+  color: #ffffff;
+}
+
 .login-feedback {
   color: #ccffd9;
   font-size: 13px;
@@ -482,7 +531,8 @@ input {
   }
 
   .role-switch,
-  .login-form {
+  .login-form,
+  .register-form {
     align-self: flex-start;
     max-width: 384px;
     width: calc(100vw - 44px);
@@ -501,7 +551,8 @@ input {
   }
 
   .role-switch,
-  .login-form {
+  .login-form,
+  .register-form {
     max-width: 328px;
   }
 
