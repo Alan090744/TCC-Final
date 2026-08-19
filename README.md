@@ -161,6 +161,14 @@ Para stress de folga com 1000 usuarios:
 npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8
 ```
 
+Para stress completo de apresentacao com aluno/professor usando tudo ao mesmo tempo:
+
+```powershell
+npm.cmd run stress:flows -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
+```
+
+No teste local de 19/08/2026, o stress completo passou com 1000 usuarios virtuais, 3193 requests, 100% de sucesso, 0 timeouts e p95 de 14761 ms. Esse resultado deve ser repetido na VPS/hospedagem final antes da apresentacao.
+
 Os resultados do teste local de 500 e 1000 usuarios virtuais ficam documentados em:
 
 ```text

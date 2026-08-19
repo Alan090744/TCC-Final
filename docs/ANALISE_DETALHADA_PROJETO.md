@@ -92,6 +92,46 @@ Foi solicitado medir quanto a API aguenta simulando uma plateia grande, com foco
 - 500 usuarios virtuais: 100.0% de sucesso, 0 timeouts, 159.13 req/s, p95 de 3238 ms.
 - 1000 usuarios virtuais: 100.0% de sucesso, 0 timeouts, 145.19 req/s, p95 de 7195 ms.
 
+### Stress completo de aluno e professor
+
+Depois do benchmark de leitura/video, foi criado `scripts/stress-user-flows.js` e o comando `npm.cmd run stress:flows`. Esse teste simula ao mesmo tempo:
+
+- alunos abrindo paginas do frontend;
+- alunos listando cursos e entrando na area do curso;
+- alunos assistindo video protegido com HTTP Range;
+- alunos salvando progresso;
+- alunos criando duvidas;
+- professor respondendo duvidas;
+- professor avaliando aluno;
+- professor publicando videoaulas.
+
+As primeiras rodadas com 1000 usuarios falharam porque o teste concentrava escrita demais nas mesmas linhas do banco e algumas consultas ainda faziam trabalho repetido. Foram vistos timeouts de 20 segundos, `ECONNREFUSED` na ponte Docker/Windows, `pm.max_children` atingido no PHP-FPM e espera de lock no MySQL.
+
+Para corrigir, foram feitas estas mudancas:
+
+1. Publicacao de aula passou a usar transacao e lock no curso antes de calcular a proxima posicao da aula.
+2. Se a publicacao falhar depois do upload criptografado, o arquivo recem-criado e removido do storage privado.
+3. A listagem de suporte passou a usar paginacao por padrao.
+4. Chamados e mensagens de suporte passaram a ser carregados em lote, evitando N+1.
+5. Foram adicionados indices em `courses`, `course_modules`, `lessons`, `course_enrollments`, `assessments`, `support_tickets` e `support_messages`.
+6. A listagem de alunos do professor passou a calcular progresso em lote.
+7. A listagem de cursos para aluno logado passou a calcular progresso de todos os cursos em uma unica consulta.
+8. O simulador foi ajustado para distribuir melhor progresso/avaliacao e responder cada duvida uma vez.
+9. O PHP-FPM ficou em pool dinamico com 192 workers, que teve melhor resultado local que 128 para fluxo completo e melhor que 256, que sobrecarregou a maquina de 2 CPUs.
+
+Resultado final do stress completo aprovado em 19/08/2026:
+
+- 1000 usuarios virtuais.
+- 3193 requests.
+- 100.0% de sucesso.
+- 0 falhas/timeouts.
+- 79.96 req/s.
+- p95 de 14761 ms.
+- p99 de 16496 ms.
+- Acoes reais: 359 videos protegidos, 80 duvidas criadas, 61 respostas, 40 avaliacoes, 137 progressos e 3 videoaulas publicadas.
+
+Conclusao tecnica: o projeto passou no stress local controlado de 1000 usuarios virtuais, mas a latencia ainda e alta. Para hospedar de verdade, a VPS precisa ter mais CPU/RAM que esta maquina local e videos de maior duracao devem ser validados no ambiente final. Para muitos acessos simultaneos a video, o caminho profissional continua sendo storage/CDN com acesso seguro, mantendo metadados e permissoes no backend.
+
 ### Conclusao
 
 O projeto agora sustenta 500 usuarios virtuais com folga no Docker local otimizado e tambem passou no stress de 1000 usuarios virtuais. A latencia de 1000 ainda nao e baixa, entao o resultado deve ser repetido na VPS final antes de prometer desempenho de producao.

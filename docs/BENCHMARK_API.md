@@ -29,12 +29,14 @@ Foi criado o script:
 
 ```text
 scripts/benchmark-api.js
+scripts/stress-user-flows.js
 ```
 
-Ele pode ser executado por:
+Eles podem ser executados por:
 
 ```powershell
 npm.cmd run benchmark:api
+npm.cmd run stress:flows
 ```
 
 Por padrao, o script usa:
@@ -66,6 +68,14 @@ Para rodar um teste mais leve:
 
 ```powershell
 npm.cmd run benchmark:api -- --users 100 --duration 15 --ramp 5 --timeout 15000 --think 250
+```
+
+Para repetir o stress de fluxo completo com 1000 usuarios:
+
+```powershell
+docker compose up --build -d
+npm.cmd run stress:flows -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
+docker compose down
 ```
 
 ## Correcao feita no proprio benchmark
@@ -119,6 +129,10 @@ Em 2026-08-19, foram feitas as seguintes otimizacoes:
 9. O calculo de progresso do curso deixou de usar tres consultas separadas e passou a usar uma consulta agregada.
 10. Videos novos passaram a usar formato criptografado `CPSENC3`, com blocos independentes para responder HTTP Range sem descriptografar o video inteiro.
 11. O benchmark passou a limpar aulas antigas de benchmark antes de publicar uma nova aula de teste.
+12. A publicacao de aulas passou a usar transacao e lock no curso para evitar conflito de posicao quando mais de uma aula e criada ao mesmo tempo.
+13. A listagem de suporte passou a buscar chamados/mensagens em lote e usar paginacao por padrao.
+14. Foram adicionados indices em tabelas de cursos, modulos, aulas, matriculas, avaliacoes, chamados e mensagens.
+15. A listagem de alunos do professor e a lista de cursos logada passaram a calcular progresso em lote, evitando consultas repetidas.
 
 ## Resultados depois da otimizacao
 
@@ -137,7 +151,37 @@ No teste final de 1000 usuarios:
 - Nao houve timeout.
 - A latencia p95 ficou em 7195 ms, entao a API passou no criterio de estabilidade, mas ainda deve ser revalidada na hospedagem final.
 
-Durante o stress de 1000 usuarios, o PHP-FPM registrou aviso de `pm.max_children` atingido. Foi testado um pool estatico maior, mas ele piorou o resultado local. Por isso a configuracao final ficou em pool dinamico com 128 workers, que teve melhor equilibrio entre throughput e latencia nesta maquina. Na VPS final, esse numero deve ser ajustado conforme RAM/CPU reais.
+Durante o stress de 1000 usuarios, o PHP-FPM registrou aviso de `pm.max_children` atingido. Foi testado um pool maior, mas 256 workers piorou o resultado local por aumentar concorrencia demais para 2 CPUs. Por isso a configuracao final ficou em pool dinamico com 192 workers, que teve melhor equilibrio entre throughput e latencia nesta maquina. Na VPS final, esse numero deve ser ajustado conforme RAM/CPU reais.
+
+## Stress de fluxo completo com 1000 usuarios
+
+Foi criado `scripts/stress-user-flows.js` para simular um cenario mais proximo da apresentacao: alunos navegando, vendo video protegido, consultando cursos, salvando progresso e mandando duvidas enquanto o professor responde chamados, publica videoaulas e avalia aluno.
+
+As primeiras rodadas completas falharam porque o teste forçava escrita demais no mesmo aluno/curso/chamado e fazia algumas telas carregarem dados sem paginacao. Os sintomas medidos foram:
+
+- taxa de sucesso abaixo de 90%;
+- timeouts de 20 segundos;
+- `ECONNREFUSED` durante saturacao da ponte Docker/Windows;
+- log do Nginx com timeout ao tentar conectar no PHP-FPM;
+- espera de lock no MySQL quando muitas atualizacoes batiam nas mesmas linhas.
+
+Depois das otimizacoes de banco, paginacao, distribuicao do simulador e ajuste do PHP-FPM, o stress completo final passou:
+
+| Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | Throughput | P95 latencia | P99 latencia | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1000 | 3193 | 100.0% | 0 | 79.96 req/s | 14761 ms | 16496 ms | Passou no Docker local |
+
+Acoes reais concluidas no stress aprovado:
+
+- 359 requisicoes de video protegido com HTTP 206;
+- 386 paginas do frontend abertas;
+- 137 progressos de aula salvos;
+- 80 duvidas criadas por aluno;
+- 61 respostas de professor;
+- 40 avaliacoes salvas;
+- 3 videoaulas publicadas pelo professor.
+
+Observacao importante: esse teste usa uma maquina local Windows com Docker Desktop, 2 CPUs e cerca de 7,7 GB de RAM disponiveis ao Docker. Ele mostra que o projeto empacotado aguenta um stress local controlado de 1000 usuarios virtuais, mas nao substitui teste na VPS real com rede, dominio, HTTPS, banco e videos finais.
 
 ## Recomendacao para hospedagem
 
@@ -161,6 +205,6 @@ Para TCC, se a apresentacao for neste mes, a rota mais segura e:
 
 ## Conclusao
 
-Estado atual do benchmark: **500 usuarios virtuais passam com folga no Docker local otimizado; 1000 usuarios virtuais passam como stress local com 100% de sucesso e p95 de 7195 ms**.
+Estado atual do benchmark: **500 usuarios virtuais passam com folga no Docker local otimizado; 1000 usuarios virtuais passam no benchmark de leitura/video e tambem no stress de fluxo completo controlado, com 100% de sucesso e p95 de 14761 ms no fluxo completo**.
 
 Para considerar isso promessa de producao, ainda e obrigatorio repetir o benchmark no servidor final com dominio, HTTPS, banco final e videos de tamanho parecido com os usados na apresentacao.

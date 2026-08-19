@@ -480,6 +480,22 @@ function cps_storage_path(string $relativePath): string
     return CPS_STORAGE_DIR . '/' . $normalized;
 }
 
+function cps_delete_storage_file(string $relativePath): void
+{
+    if ($relativePath === '') {
+        return;
+    }
+
+    try {
+        $path = cps_storage_path($relativePath);
+
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    } catch (Throwable) {
+    }
+}
+
 function cps_mime_from_video_path(string $path): string
 {
     $lower = strtolower($path);
@@ -936,6 +952,7 @@ function cps_schema_statements(): array
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_courses_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
             CONSTRAINT fk_courses_instructor FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE SET NULL,
+            INDEX idx_courses_instructor (instructor_id),
             INDEX idx_courses_published_level (published, level)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS course_modules (
@@ -946,7 +963,8 @@ function cps_schema_statements(): array
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_modules_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
-            UNIQUE KEY unique_course_module_position (course_id, position)
+            UNIQUE KEY unique_course_module_position (course_id, position),
+            INDEX idx_modules_course_title (course_id, title)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS lessons (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -966,7 +984,9 @@ function cps_schema_statements(): array
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_lessons_module FOREIGN KEY (module_id) REFERENCES course_modules(id) ON DELETE CASCADE,
             CONSTRAINT fk_lessons_created_by FOREIGN KEY (created_by_id) REFERENCES users(id) ON DELETE SET NULL,
-            UNIQUE KEY unique_module_lesson_position (module_id, position)
+            UNIQUE KEY unique_module_lesson_position (module_id, position),
+            INDEX idx_lessons_created_by (created_by_id),
+            INDEX idx_lessons_module_published_position (module_id, published, position)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS course_enrollments (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -976,7 +996,8 @@ function cps_schema_statements(): array
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_enrollments_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
             CONSTRAINT fk_enrollments_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
-            UNIQUE KEY unique_student_course_enrollment (student_id, course_id)
+            UNIQUE KEY unique_student_course_enrollment (student_id, course_id),
+            INDEX idx_enrollments_course_student (course_id, student_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS lesson_progress (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -1003,7 +1024,8 @@ function cps_schema_statements(): array
             CONSTRAINT fk_assessments_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
             CONSTRAINT fk_assessments_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
             CONSTRAINT fk_assessments_teacher FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE RESTRICT,
-            UNIQUE KEY unique_student_course_assessment (student_id, course_id)
+            UNIQUE KEY unique_student_course_assessment (student_id, course_id),
+            INDEX idx_assessments_teacher_updated (teacher_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS support_tickets (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -1016,7 +1038,10 @@ function cps_schema_statements(): array
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_tickets_student FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
             CONSTRAINT fk_tickets_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE SET NULL,
-            CONSTRAINT fk_tickets_assigned FOREIGN KEY (assigned_to_id) REFERENCES users(id) ON DELETE SET NULL
+            CONSTRAINT fk_tickets_assigned FOREIGN KEY (assigned_to_id) REFERENCES users(id) ON DELETE SET NULL,
+            INDEX idx_tickets_student_updated (student_id, updated_at),
+            INDEX idx_tickets_assigned_updated (assigned_to_id, updated_at),
+            INDEX idx_tickets_course_updated (course_id, updated_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS support_messages (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -1026,7 +1051,8 @@ function cps_schema_statements(): array
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             CONSTRAINT fk_messages_ticket FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
-            CONSTRAINT fk_messages_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE
+            CONSTRAINT fk_messages_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE CASCADE,
+            INDEX idx_messages_ticket_created (ticket_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
@@ -1041,6 +1067,13 @@ function cps_index_exists(PDO $pdo, string $table, string $index): bool
 {
     $row = cps_fetch_one($pdo, 'SELECT COUNT(*) total FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table, $index]);
     return (int)($row['total'] ?? 0) > 0;
+}
+
+function cps_ensure_index(PDO $pdo, string $table, string $index, string $sql): void
+{
+    if (!cps_index_exists($pdo, $table, $index)) {
+        $pdo->exec($sql);
+    }
 }
 
 function cps_migrate_schema(PDO $pdo): void
@@ -1065,6 +1098,17 @@ function cps_migrate_schema(PDO $pdo): void
     if (!cps_index_exists($pdo, 'users', 'email_lookup')) {
         $pdo->exec('CREATE UNIQUE INDEX email_lookup ON users (email_lookup)');
     }
+
+    cps_ensure_index($pdo, 'courses', 'idx_courses_instructor', 'CREATE INDEX idx_courses_instructor ON courses (instructor_id)');
+    cps_ensure_index($pdo, 'course_modules', 'idx_modules_course_title', 'CREATE INDEX idx_modules_course_title ON course_modules (course_id, title)');
+    cps_ensure_index($pdo, 'lessons', 'idx_lessons_created_by', 'CREATE INDEX idx_lessons_created_by ON lessons (created_by_id)');
+    cps_ensure_index($pdo, 'lessons', 'idx_lessons_module_published_position', 'CREATE INDEX idx_lessons_module_published_position ON lessons (module_id, published, position)');
+    cps_ensure_index($pdo, 'course_enrollments', 'idx_enrollments_course_student', 'CREATE INDEX idx_enrollments_course_student ON course_enrollments (course_id, student_id)');
+    cps_ensure_index($pdo, 'assessments', 'idx_assessments_teacher_updated', 'CREATE INDEX idx_assessments_teacher_updated ON assessments (teacher_id, updated_at)');
+    cps_ensure_index($pdo, 'support_tickets', 'idx_tickets_student_updated', 'CREATE INDEX idx_tickets_student_updated ON support_tickets (student_id, updated_at)');
+    cps_ensure_index($pdo, 'support_tickets', 'idx_tickets_assigned_updated', 'CREATE INDEX idx_tickets_assigned_updated ON support_tickets (assigned_to_id, updated_at)');
+    cps_ensure_index($pdo, 'support_tickets', 'idx_tickets_course_updated', 'CREATE INDEX idx_tickets_course_updated ON support_tickets (course_id, updated_at)');
+    cps_ensure_index($pdo, 'support_messages', 'idx_messages_ticket_created', 'CREATE INDEX idx_messages_ticket_created ON support_messages (ticket_id, created_at)');
 
     cps_encrypt_existing_users($pdo);
     cps_encrypt_existing_content($pdo);
@@ -1355,7 +1399,11 @@ function cps_course_routes(PDO $pdo, string $method, array $segments): void
     if ($method === 'GET' && count($segments) === 0) {
         $auth = cps_optional_user($pdo);
         $courses = cps_fetch_all($pdo, 'SELECT c.*, cat.name category_name, cat.slug category_slug, cat.description category_description, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.published = 1 ORDER BY c.title');
-        cps_send_json(['results' => array_map(fn($row) => cps_course_list($pdo, $row, $auth['user'] ?? null), $courses)]);
+        $user = $auth['user'] ?? null;
+        $progressByCourse = $user && $user['role'] === 'student'
+            ? cps_course_progress_map($pdo, (int)$user['id'], array_map(fn($row) => (int)$row['id'], $courses))
+            : [];
+        cps_send_json(['results' => array_map(fn($row) => cps_course_list($pdo, $row, $user, $progressByCourse[(int)$row['id']] ?? null), $courses)]);
     }
 
     $slug = $segments[0] ?? '';
@@ -1458,16 +1506,7 @@ function cps_lesson_routes(PDO $pdo, string $method, array $segments): void
         $videoFilePath = (string)($lesson['video_file_path'] ?? '');
         $pdo->prepare('DELETE FROM lessons WHERE id = ?')->execute([$id]);
 
-        if ($videoFilePath !== '') {
-            try {
-                $absoluteVideoPath = cps_storage_path($videoFilePath);
-
-                if (is_file($absoluteVideoPath)) {
-                    @unlink($absoluteVideoPath);
-                }
-            } catch (Throwable) {
-            }
-        }
+        cps_delete_storage_file($videoFilePath);
 
         cps_send_json(null, 204);
     }
@@ -1508,7 +1547,15 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
 {
     if ($method === 'GET' && count($segments) === 0) {
         $auth = cps_require_user($pdo);
-        cps_send_json(['results' => cps_support_tickets($pdo, $auth['user'])]);
+        $limit = max(1, min(100, (int)($_GET['limit'] ?? 60)));
+        $page = max(1, (int)($_GET['page'] ?? 1));
+        cps_send_json([
+            'results' => cps_support_tickets($pdo, $auth['user'], $limit, ($page - 1) * $limit),
+            'pagination' => [
+                'page' => $page,
+                'limit' => $limit,
+            ],
+        ]);
     }
 
     if ($method === 'POST' && count($segments) === 0) {
@@ -1634,17 +1681,25 @@ function cps_teacher_students(PDO $pdo, array $teacher): array
         'SELECT e.id enrollment_id, e.student_id, e.course_id, e.created_at enrollment_created_at, e.updated_at enrollment_updated_at,
             c.title course_title, c.slug course_slug,
             u.email student_email, u.email_cipher student_email_cipher, u.first_name student_first_name, u.last_name student_last_name, u.role student_role, u.avatar_url student_avatar_url, u.created_at student_created_at,
-            a.id assessment_id, a.teacher_id assessment_teacher_id, a.score assessment_score, a.feedback assessment_feedback, a.created_at assessment_created_at, a.updated_at assessment_updated_at
+            a.id assessment_id, a.teacher_id assessment_teacher_id, a.score assessment_score, a.feedback assessment_feedback, a.created_at assessment_created_at, a.updated_at assessment_updated_at,
+            COUNT(DISTINCT CASE WHEN l.published = 1 AND (l.video_url <> \'\' OR l.video_file_path <> \'\') THEN l.id END) total_lessons,
+            COUNT(DISTINCT CASE WHEN lp.completed = 1 THEN lp.lesson_id END) completed_lessons
         FROM course_enrollments e
         JOIN courses c ON c.id = e.course_id
         JOIN users u ON u.id = e.student_id
         LEFT JOIN assessments a ON a.course_id = e.course_id AND a.student_id = e.student_id
+        LEFT JOIN course_modules m ON m.course_id = e.course_id
+        LEFT JOIN lessons l ON l.module_id = m.id
+        LEFT JOIN lesson_progress lp ON lp.enrollment_id = e.id AND lp.lesson_id = l.id
         WHERE c.instructor_id = ?
+        GROUP BY e.id, e.student_id, e.course_id, e.created_at, e.updated_at, c.title, c.slug,
+            u.email, u.email_cipher, u.first_name, u.last_name, u.role, u.avatar_url, u.created_at,
+            a.id, a.teacher_id, a.score, a.feedback, a.created_at, a.updated_at
         ORDER BY c.title, u.first_name, u.last_name',
         [$teacher['id']]
     );
 
-    return array_map(function (array $row) use ($pdo): array {
+    return array_map(function (array $row): array {
         $student = cps_user([
             'id' => $row['student_id'],
             'email' => $row['student_email'],
@@ -1680,7 +1735,7 @@ function cps_teacher_students(PDO $pdo, array $teacher): array
             ],
             'enrollment' => [
                 'id' => (int)$row['enrollment_id'],
-                'progress_percentage' => cps_course_progress($pdo, (int)$row['student_id'], (int)$row['course_id']),
+                'progress_percentage' => (int)$row['total_lessons'] > 0 ? (int)round(((int)$row['completed_lessons'] / (int)$row['total_lessons']) * 100) : 0,
                 'created_at' => cps_iso($row['enrollment_created_at']),
                 'updated_at' => cps_iso($row['enrollment_updated_at']),
             ],
@@ -1863,7 +1918,7 @@ function cps_course_by_slug(PDO $pdo, string $slug): ?array
     return cps_fetch_one($pdo, 'SELECT c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM courses c JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE c.slug = ? AND c.published = 1', [$slug]);
 }
 
-function cps_course_list(PDO $pdo, array $row, ?array $user = null): array
+function cps_course_list(PDO $pdo, array $row, ?array $user = null, ?int $enrollmentProgress = null): array
 {
     return [
         'id' => (int)$row['id'],
@@ -1875,7 +1930,7 @@ function cps_course_list(PDO $pdo, array $row, ?array $user = null): array
         'cover_image_url' => $row['cover_image_url'] ?? '',
         'category' => ['id' => (int)$row['category_id'], 'name' => $row['category_name'], 'slug' => $row['category_slug'], 'description' => $row['category_description'] ?? ''],
         'instructor' => cps_public_user($row, 'instructor_'),
-        'enrollment_progress' => $user && $user['role'] === 'student' ? cps_course_progress($pdo, (int)$user['id'], (int)$row['id']) : null,
+        'enrollment_progress' => $user && $user['role'] === 'student' ? ($enrollmentProgress ?? cps_course_progress($pdo, (int)$user['id'], (int)$row['id'])) : null,
     ];
 }
 
@@ -1964,6 +2019,43 @@ function cps_course_progress(PDO $pdo, int $studentId, int $courseId): int
 
     $done = (int)$progress['completed_lessons'];
     return (int)round($done * 100 / $total);
+}
+
+function cps_course_progress_map(PDO $pdo, int $studentId, array $courseIds): array
+{
+    $courseIds = array_values(array_unique(array_filter(array_map('intval', $courseIds), fn($id) => $id > 0)));
+
+    if (!$courseIds) {
+        return [];
+    }
+
+    $placeholders = implode(', ', array_fill(0, count($courseIds), '?'));
+    $rows = cps_fetch_all(
+        $pdo,
+        "SELECT
+            ce.course_id,
+            COUNT(DISTINCT CASE WHEN l.published = 1 AND (l.video_url <> '' OR l.video_file_path <> '') THEN l.id END) total_lessons,
+            COUNT(DISTINCT CASE WHEN lp.completed = 1 THEN lp.lesson_id END) completed_lessons
+        FROM course_enrollments ce
+        LEFT JOIN course_modules m ON m.course_id = ce.course_id
+        LEFT JOIN lessons l ON l.module_id = m.id
+        LEFT JOIN lesson_progress lp ON lp.enrollment_id = ce.id AND lp.lesson_id = l.id
+        WHERE ce.student_id = ? AND ce.course_id IN ({$placeholders})
+        GROUP BY ce.course_id",
+        array_merge([$studentId], $courseIds),
+    );
+    $progressByCourse = [];
+
+    foreach ($rows as $row) {
+        $total = (int)$row['total_lessons'];
+        $progressByCourse[(int)$row['course_id']] = $total > 0 ? (int)round(((int)$row['completed_lessons'] * 100) / $total) : 0;
+    }
+
+    foreach ($courseIds as $courseId) {
+        $progressByCourse[$courseId] ??= 0;
+    }
+
+    return $progressByCourse;
 }
 
 function cps_lesson_select_sql(): string
@@ -2218,18 +2310,11 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
         cps_error('Curso nao encontrado para este professor.', 404);
     }
 
-    $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE course_id = ? AND LOWER(title) = LOWER(?)', [$courseId, $topic]);
-
-    if (!$module) {
-        $position = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM course_modules WHERE course_id = ?', [$courseId])['next_position'];
-        $pdo->prepare('INSERT INTO course_modules (course_id, title, position) VALUES (?, ?, ?)')->execute([$courseId, $topic, $position]);
-        $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE id = ?', [$pdo->lastInsertId()]);
-    }
-
     $videoFilePath = cps_save_video_upload();
     $videoUrl = cps_clean_url($_POST['video_url'] ?? '', 'a URL do video');
 
     if ($videoUrl !== '' && !cps_env_bool('ALLOW_EXTERNAL_VIDEO_URLS', false)) {
+        cps_delete_storage_file($videoFilePath);
         cps_error('Por seguranca, envie o arquivo de video para criptografia. URLs externas estao desativadas.');
     }
 
@@ -2237,22 +2322,58 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
         cps_error('Informe uma URL ou envie um arquivo de video.');
     }
 
-    $position = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM lessons WHERE module_id = ?', [$module['id']])['next_position'];
-    $pdo->prepare('INSERT INTO lessons (module_id, created_by_id, title, description, video_url, video_file_path, caption_pt_text, caption_en_text, caption_es_text, position, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([
-            $module['id'],
-            $teacher['id'],
-            $title,
-            cps_encrypt_string(cps_clean_text($_POST['description'] ?? '', 'a descricao da aula', 1000, false, true)),
-            $videoUrl,
-            $videoFilePath,
-            cps_encrypt_string(cps_clean_text($_POST['caption_pt_text'] ?? '', 'a legenda em portugues', 20000, false, true)),
-            cps_encrypt_string(cps_clean_text($_POST['caption_en_text'] ?? '', 'a legenda em ingles', 20000, false, true)),
-            cps_encrypt_string(cps_clean_text($_POST['caption_es_text'] ?? '', 'a legenda em espanhol', 20000, false, true)),
-            $position,
-            ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0,
-        ]);
-    $lesson = cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$pdo->lastInsertId()]);
+    $description = cps_encrypt_string(cps_clean_text($_POST['description'] ?? '', 'a descricao da aula', 1000, false, true));
+    $captionPt = cps_encrypt_string(cps_clean_text($_POST['caption_pt_text'] ?? '', 'a legenda em portugues', 20000, false, true));
+    $captionEn = cps_encrypt_string(cps_clean_text($_POST['caption_en_text'] ?? '', 'a legenda em ingles', 20000, false, true));
+    $captionEs = cps_encrypt_string(cps_clean_text($_POST['caption_es_text'] ?? '', 'a legenda em espanhol', 20000, false, true));
+    $published = ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0;
+    $lessonId = 0;
+
+    try {
+        $pdo->beginTransaction();
+        $lockedCourse = cps_fetch_one($pdo, 'SELECT id FROM courses WHERE id = ? AND instructor_id = ? FOR UPDATE', [$courseId, $teacher['id']]);
+
+        if (!$lockedCourse) {
+            $pdo->rollBack();
+            cps_delete_storage_file($videoFilePath);
+            cps_error('Curso nao encontrado para este professor.', 404);
+        }
+
+        $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE course_id = ? AND title = ? FOR UPDATE', [$courseId, $topic]);
+
+        if (!$module) {
+            $modulePosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM course_modules WHERE course_id = ?', [$courseId])['next_position'];
+            $pdo->prepare('INSERT INTO course_modules (course_id, title, position) VALUES (?, ?, ?)')->execute([$courseId, $topic, $modulePosition]);
+            $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE id = ?', [$pdo->lastInsertId()]);
+        }
+
+        $lessonPosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM lessons WHERE module_id = ?', [$module['id']])['next_position'];
+        $pdo->prepare('INSERT INTO lessons (module_id, created_by_id, title, description, video_url, video_file_path, caption_pt_text, caption_en_text, caption_es_text, position, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([
+                $module['id'],
+                $teacher['id'],
+                $title,
+                $description,
+                $videoUrl,
+                $videoFilePath,
+                $captionPt,
+                $captionEn,
+                $captionEs,
+                $lessonPosition,
+                $published,
+            ]);
+        $lessonId = (int)$pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        cps_delete_storage_file($videoFilePath);
+        throw $error;
+    }
+
+    $lesson = cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$lessonId]);
     cps_send_json(cps_lesson($lesson), 201);
 }
 
@@ -2376,15 +2497,93 @@ function cps_update_progress(PDO $pdo, int $lessonId): void
     cps_send_json(['lesson' => cps_lesson($lesson), 'watched_seconds' => (int)$progress['watched_seconds'], 'completed' => (bool)$progress['completed'], 'completed_at' => cps_iso($progress['completed_at']), 'updated_at' => cps_iso($progress['updated_at'])]);
 }
 
-function cps_support_tickets(PDO $pdo, array $user): array
+function cps_support_tickets(PDO $pdo, array $user, int $limit = 60, int $offset = 0): array
 {
+    $select = 'SELECT st.*,
+        s.email student_email, s.email_cipher student_email_cipher, s.first_name student_first_name, s.last_name student_last_name, s.role student_role, s.avatar_url student_avatar_url,
+        a.id assigned_id, a.email assigned_email, a.email_cipher assigned_email_cipher, a.first_name assigned_first_name, a.last_name assigned_last_name, a.role assigned_role, a.avatar_url assigned_avatar_url,
+        c.title course_title, c.slug course_slug, c.summary course_summary, c.level course_level, c.duration_hours course_duration_hours, c.cover_image_url course_cover_image_url,
+        cat.id course_category_id, cat.name course_category_name, cat.slug course_category_slug, cat.description course_category_description,
+        i.id course_instructor_id, i.email course_instructor_email, i.email_cipher course_instructor_email_cipher, i.first_name course_instructor_first_name, i.last_name course_instructor_last_name, i.role course_instructor_role, i.avatar_url course_instructor_avatar_url
+        FROM support_tickets st
+        JOIN users s ON s.id = st.student_id
+        LEFT JOIN users a ON a.id = st.assigned_to_id
+        LEFT JOIN courses c ON c.id = st.course_id
+        LEFT JOIN categories cat ON cat.id = c.category_id
+        LEFT JOIN users i ON i.id = c.instructor_id';
+
     if ($user['role'] === 'teacher') {
-        $rows = cps_fetch_all($pdo, 'SELECT st.* FROM support_tickets st LEFT JOIN courses c ON c.id = st.course_id WHERE st.assigned_to_id = ? OR (st.assigned_to_id IS NULL AND (c.instructor_id = ? OR st.course_id IS NULL)) ORDER BY st.updated_at DESC', [$user['id'], $user['id']]);
+        $rows = cps_fetch_all(
+            $pdo,
+            $select . ' WHERE st.assigned_to_id = ? OR (st.assigned_to_id IS NULL AND (c.instructor_id = ? OR st.course_id IS NULL)) ORDER BY st.updated_at DESC LIMIT ' . (int)$limit . ' OFFSET ' . (int)$offset,
+            [$user['id'], $user['id']]
+        );
     } else {
-        $rows = cps_fetch_all($pdo, 'SELECT * FROM support_tickets WHERE student_id = ? ORDER BY updated_at DESC', [$user['id']]);
+        $rows = cps_fetch_all(
+            $pdo,
+            $select . ' WHERE st.student_id = ? ORDER BY st.updated_at DESC LIMIT ' . (int)$limit . ' OFFSET ' . (int)$offset,
+            [$user['id']]
+        );
     }
 
-    return array_map(fn($row) => cps_support_ticket($pdo, (int)$row['id']), $rows);
+    $ticketIds = array_map(fn($row) => (int)$row['id'], $rows);
+    $messagesByTicket = [];
+
+    if ($ticketIds) {
+        $placeholders = implode(', ', array_fill(0, count($ticketIds), '?'));
+        $messages = cps_fetch_all(
+            $pdo,
+            'SELECT sm.*, u.id author_id, u.email author_email, u.email_cipher author_email_cipher, u.first_name author_first_name, u.last_name author_last_name, u.role author_role, u.avatar_url author_avatar_url
+            FROM support_messages sm
+            JOIN users u ON u.id = sm.author_id
+            WHERE sm.ticket_id IN (' . $placeholders . ')
+            ORDER BY sm.ticket_id, sm.created_at',
+            $ticketIds,
+        );
+
+        foreach ($messages as $message) {
+            $messagesByTicket[(int)$message['ticket_id']][] = $message;
+        }
+    }
+
+    return array_map(fn($row) => cps_support_ticket_from_row($row, $messagesByTicket[(int)$row['id']] ?? []), $rows);
+}
+
+function cps_support_ticket_from_row(array $ticket, array $messages): array
+{
+    $course = null;
+
+    if (!empty($ticket['course_id'])) {
+        $course = [
+            'id' => (int)$ticket['course_id'],
+            'title' => $ticket['course_title'],
+            'slug' => $ticket['course_slug'],
+            'summary' => $ticket['course_summary'],
+            'level' => $ticket['course_level'],
+            'duration_hours' => (int)$ticket['course_duration_hours'],
+            'cover_image_url' => $ticket['course_cover_image_url'] ?? '',
+            'category' => [
+                'id' => (int)$ticket['course_category_id'],
+                'name' => $ticket['course_category_name'],
+                'slug' => $ticket['course_category_slug'],
+                'description' => $ticket['course_category_description'] ?? '',
+            ],
+            'instructor' => cps_public_user($ticket, 'course_instructor_'),
+            'enrollment_progress' => null,
+        ];
+    }
+
+    return [
+        'id' => (int)$ticket['id'],
+        'student' => cps_public_user($ticket, 'student_'),
+        'course' => $course,
+        'assigned_to' => cps_public_user($ticket, 'assigned_'),
+        'subject' => cps_decrypt_string($ticket['subject'] ?? ''),
+        'status' => $ticket['status'],
+        'messages' => array_map(fn($message) => cps_support_message_row($message), $messages),
+        'created_at' => cps_iso($ticket['created_at']),
+        'updated_at' => cps_iso($ticket['updated_at']),
+    ];
 }
 
 function cps_support_ticket_row(PDO $pdo, int $id): ?array

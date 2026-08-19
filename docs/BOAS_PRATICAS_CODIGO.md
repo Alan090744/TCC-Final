@@ -76,6 +76,15 @@ Quando criar um endpoint novo, defina:
 - Antes de alterar upload, player ou rota de video, rode `npm.cmd run verify:flows`.
 - Para producao real, mantenha Nginx + PHP-FPM, ajuste workers conforme a VPS e avalie cookie HttpOnly ou URL assinada curta para acesso ao video.
 
+### Performance e consultas
+
+- Evite consultas dentro de loops em rotas usadas por telas principais.
+- Quando uma tela precisa de progresso, mensagens ou relacoes de varios registros, busque em lote com `JOIN`, `GROUP BY` ou `IN`.
+- Rotas de listagem devem ter limite/paginacao para nao devolver historico infinito.
+- Ao criar nova tabela ou filtro frequente, confira se existe indice para as colunas usadas em `WHERE`, `JOIN` e `ORDER BY`.
+- Escritas concorrentes que calculam posicao, ordem ou sequencia devem usar transacao e lock adequado.
+- Antes de prometer escala, rode `npm.cmd run benchmark:api` e `npm.cmd run stress:flows` no ambiente real ou na VPS final.
+
 ## Frontend JavaScript
 
 ### Padrao obrigatorio
@@ -147,6 +156,8 @@ docker compose up --build -d
 docker compose exec -T backend php -l /app/php/app.php
 docker compose exec -T backend php -l /app/php/public/index.php
 npm.cmd run verify:flows
+npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
+npm.cmd run stress:flows -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
 ```
 
 Depois teste manualmente:
