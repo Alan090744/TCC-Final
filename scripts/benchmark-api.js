@@ -203,12 +203,17 @@ async function timedFetch(metrics, label, url, options = {}) {
 
 async function readPayload(response) {
   const contentType = response.headers.get("content-type") || "";
+  const text = await response.text();
 
-  if (contentType.includes("application/json")) {
-    return response.json();
+  if (text === "") {
+    return null;
   }
 
-  return response.text();
+  if (contentType.includes("application/json")) {
+    return JSON.parse(text);
+  }
+
+  return text;
 }
 
 async function apiRequest(config, metrics, label, pathname, options = {}) {
@@ -252,6 +257,22 @@ async function login(config, metrics, credentials, expectedRole) {
   }
 
   return session;
+}
+
+async function cleanupBenchmarkLessons(config, metrics, teacher) {
+  const lessons = await apiRequest(config, metrics, "cleanup_list_lessons", "/learning/lessons/?mine=1", {
+    token: teacher.token,
+  });
+  const benchmarkLessons = (lessons.results || []).filter((lesson) =>
+    String(lesson.title || "").startsWith("Benchmark video "),
+  );
+
+  for (const lesson of benchmarkLessons) {
+    await apiRequest(config, metrics, "cleanup_delete_lesson", `/learning/lessons/${lesson.id}/`, {
+      method: "DELETE",
+      token: teacher.token,
+    });
+  }
 }
 
 async function uploadVideoFixture(config, metrics, teacher, course) {
@@ -313,6 +334,7 @@ async function prepareScenario(config, metrics) {
   let lesson = null;
 
   if (config.includeVideo) {
+    await cleanupBenchmarkLessons(config, metrics, teacher);
     lesson = await uploadVideoFixture(config, metrics, teacher, course);
     courseDetail = await apiRequest(
       config,

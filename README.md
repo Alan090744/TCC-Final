@@ -5,7 +5,7 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 ## Estado atual do projeto
 
 - Frontend estatico servido na porta `5520`.
-- Backend PHP/MySQL servido na porta `8020`.
+- Backend PHP/MySQL com Nginx + PHP-FPM servido na porta `8020`.
 - MySQL local rodando dentro do Docker, sem publicar a porta `3306` para o usuario.
 - Backend antigo em Python/Django removido; o projeto agora tem um unico backend principal em PHP.
 - Dados sensiveis, textos internos e videos enviados por professores protegidos por criptografia no backend.
@@ -36,6 +36,7 @@ Motivo:
 - `docker-compose.yml` ja contem as variaveis locais nao sensiveis para o ambiente de TCC/desenvolvimento.
 - A chave local de criptografia e gerada automaticamente em `php/storage/app-local.key`, dentro do volume Docker, e nao vai para o GitHub.
 - O backend PHP carrega as configuracoes do Docker por variaveis de ambiente.
+- O backend roda com Nginx, PHP-FPM, OPcache e conexoes PDO persistentes no container.
 - O MySQL sobe em container proprio e cria o banco `cps_academy`.
 - A imagem PHP e a imagem Node sao baixadas pelo Docker; por isso a pasta `tools/` nao e necessaria.
 - O backend prepara tabelas e usuarios demo automaticamente ao iniciar.
@@ -108,7 +109,7 @@ O projeto tem um relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md` e um te
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.ps1
 ```
 
-Nota atual da auditoria: **78% / 100%**.
+Nota atual da auditoria: **85% / 100%**.
 
 Observacao importante: a chave `APP_ENCRYPTION_KEY` nao deve ser enviada ao GitHub. Em local/Docker, o backend gera uma chave em `php/storage/app-local.key`. Em producao, gere outra chave e configure como segredo fora do repositorio.
 
@@ -154,7 +155,13 @@ Para um teste mais leve:
 npm.cmd run benchmark:api -- --users 100 --duration 15
 ```
 
-Os resultados do teste local de 500 usuarios virtuais ficam documentados em:
+Para stress de folga com 1000 usuarios:
+
+```powershell
+npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8
+```
+
+Os resultados do teste local de 500 e 1000 usuarios virtuais ficam documentados em:
 
 ```text
 docs/BENCHMARK_API.md

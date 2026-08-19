@@ -7,9 +7,9 @@ Ultima atualizacao: 2026-08-19
 
 **85% / 100%**
 
-Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia, validacao dupla de entradas, chave local fora do Git e streaming de video com suporte a HTTP Range. Ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia, validacao dupla de entradas, chave local fora do Git, Nginx + PHP-FPM e streaming de video com suporte a HTTP Range. Ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
 
-A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, varredura de malware em uploads, rotina de backup e troca do servidor embutido do PHP por Nginx + PHP-FPM.
+A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, varredura de malware em uploads, rotina de backup e politica de privacidade/LGPD.
 
 ## O que foi corrigido
 
@@ -18,7 +18,7 @@ A nota permanece nessa faixa porque os itens de maior peso para producao real ai
 3. O backend passou a exigir chave de criptografia em producao e gerar uma chave local fora do Git em `php/storage/app-local.key` para Docker/desenvolvimento.
 4. Dados pessoais de usuario passaram a ser criptografados em repouso: e-mail fica criptografado e pesquisavel por HMAC, nome, sobrenome e avatar ficam criptografados.
 5. Textos sensiveis de aulas, legendas, suporte e feedback de avaliacao passaram a ser criptografados antes de ir para o banco.
-6. Uploads de video de professor passaram a ser criptografados. Textos usam AES-256-GCM e videos novos usam criptografia em blocos com `sodium_crypto_secretstream_xchacha20poly1305`, mantendo compatibilidade com videos antigos em AES-256-GCM.
+6. Uploads de video de professor passaram a ser criptografados. Textos usam AES-256-GCM e videos novos usam criptografia em blocos `CPSENC3`, mantendo compatibilidade com videos antigos em `CPSENC1` e `CPSENC2`.
 7. Videos enviados por upload sairam da pasta publica e passaram para `php/storage/private/videos`.
 8. Videos protegidos passaram a ser servidos por rota autenticada: `/api/v1/learning/lessons/{id}/video/`.
 9. Acesso ao video agora exige aluno matriculado ou professor dono do curso/aula.
@@ -39,6 +39,7 @@ A nota permanece nessa faixa porque os itens de maior peso para producao real ai
 24. A rota de video passou a aceitar `Range` e responder HTTP 206, permitindo que o player avance/volte sem baixar o arquivo inteiro.
 25. O frontend deixou de transformar video protegido em Blob inteiro e passou a usar a URL autenticada diretamente no player.
 26. Os documentos tecnicos foram movidos para `docs/`, deixando a raiz do repositorio mais limpa.
+27. O backend em Docker deixou de usar `php -S` e passou para Nginx + PHP-FPM com OPcache.
 
 ## Riscos ainda existentes
 
@@ -49,7 +50,7 @@ A nota permanece nessa faixa porque os itens de maior peso para producao real ai
 3. **Video protegido usa `access_token` na URL para permitir streaming nativo.** Isso resolve o uso do elemento `<video>` com Range, mas em producao o ideal e trocar para cookie HttpOnly ou URLs assinadas de curta duracao.
 4. **Nao ha antivirus/varredura de malware para upload de video.** O backend valida extensao/MIME e criptografa, mas nao analisa malware.
 5. **Nao ha backup/rotina de recuperacao do MySQL documentada para producao.** O volume Docker protege dados localmente, mas nao substitui backup.
-6. **O servidor de backend ainda usa `php -S` no container.** Serve para TCC/local, mas em producao o recomendado e Nginx + PHP-FPM.
+6. **Capacidade precisa ser revalidada na hospedagem final.** O teste local passou com 1000 usuarios virtuais, mas producao depende da VPS, HTTPS, banco e rede reais.
 
 ### Media prioridade
 

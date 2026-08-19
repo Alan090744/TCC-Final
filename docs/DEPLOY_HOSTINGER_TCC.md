@@ -8,7 +8,7 @@ Este guia prepara o projeto para subir na internet sem quebrar frontend, backend
 Dominio com HTTPS
   -> VPS Hostinger com Docker
       -> frontend
-      -> backend PHP
+      -> backend PHP com Nginx + PHP-FPM
       -> MySQL no Docker ou banco MySQL gerenciado
       -> volume privado dos videos criptografados
 ```
@@ -25,6 +25,7 @@ Para evitar travamento:
 - Evite arquivo acima de 160 MB.
 - Durante a apresentacao, demonstre upload com um video curto.
 - O backend ja suporta `Range`/HTTP 206 para o player avancar e voltar sem baixar tudo de uma vez.
+- Videos novos usam criptografia por blocos para responder Range sem descriptografar o arquivo inteiro.
 - Se muita gente for assistir ao mesmo tempo, considere Cloudflare R2/Stream no futuro.
 
 O container PHP foi ajustado para:
@@ -134,12 +135,13 @@ No computador local, apontando para a API/Frontend reais:
 $env:CPS_API_BASE="https://api.seudominio.com.br/api/v1"
 $env:CPS_FRONTEND_URL="https://seudominio.com.br/html/site.html"
 npm.cmd run verify:flows
+npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8
 ```
 
 ## Pontos que ainda merecem evolucao
 
 - Migrar token de `localStorage` para cookie `HttpOnly`.
-- Usar Nginx/Traefik com HTTPS na VPS e PHP-FPM para substituir o servidor embutido `php -S`.
+- Usar Nginx/Traefik com HTTPS na VPS.
 - Configurar Cloudflare no dominio.
 - Usar object storage para videos se muitos usuarios assistirem simultaneamente.
 - Criar rotina automatica de backup.

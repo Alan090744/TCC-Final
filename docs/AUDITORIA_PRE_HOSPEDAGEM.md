@@ -10,7 +10,7 @@ Status atual: bom para TCC/local, ainda nao pronto para producao real.
 
 Atualizacao de preparacao: o projeto recebeu `DB_MANAGED=true`, `docker-compose.prod.yml`, `.env.production.example`, limites PHP de upload em `docker/php/uploads.ini`, guia `docs/DEPLOY_HOSTINGER_TCC.md`, chave local fora do Git e streaming de video com HTTP Range.
 
-Atualizacao de benchmark em 2026-08-19: foi criado `scripts/benchmark-api.js` e o relatorio `docs/BENCHMARK_API.md`. No Docker local, a API ficou estavel com 100 usuarios virtuais, ficou no limite com 200, saturou em 300 e nao sustentou 500 usuarios simultaneos. A prioridade de hospedagem continua sendo trocar `php -S` por Nginx + PHP-FPM antes de prometer alta concorrencia.
+Atualizacao de benchmark em 2026-08-19: foi criado `scripts/benchmark-api.js` e o relatorio `docs/BENCHMARK_API.md`. Antes da otimizacao, a API nao sustentava 500 usuarios no Docker local. Depois da troca para Nginx + PHP-FPM, OPcache, PDO persistente, consultas otimizadas e video criptografado por blocos, o teste local passou com 500 e 1000 usuarios virtuais, ambos com 100% de sucesso e sem timeouts.
 
 Pontos positivos:
 
@@ -21,6 +21,7 @@ Pontos positivos:
 - Login tem token com expiracao e limite de tentativas.
 - Dados sensiveis e videos enviados por upload sao criptografados em repouso.
 - Videos enviados por upload ficam em storage privado e sao servidos por rota autenticada com suporte a HTTP Range.
+- Backend atual usa Nginx + PHP-FPM no container, com OPcache habilitado.
 - `npm audit --omit=dev` retornou 0 vulnerabilidades.
 - `npm.cmd run check:js` passou.
 - `docker compose exec -T backend php -l /app/php/app.php` passou.
@@ -240,19 +241,15 @@ Correcao recomendada:
 
 ## Prioridade media
 
-### 12. Servidor PHP embutido
+### 12. Capacidade em hospedagem real
 
-Problema: o container usa:
-
-```text
-php -S 0.0.0.0:8020
-```
-
-Isso e simples e bom para TCC/local, mas para producao seria melhor usar servidor mais apropriado.
+Problema: o Docker local ja foi otimizado, mas o resultado de capacidade depende da VPS, CPU, RAM, disco, rede, HTTPS e banco final. O teste de 1000 usuarios passou localmente, mas precisa ser repetido no ambiente de hospedagem antes de prometer carga real.
 
 Correcao recomendada:
 
-- PHP-FPM + Nginx, ou Apache com PHP, ou plataforma que rode PHP adequadamente.
+- Manter PHP-FPM + Nginx.
+- Ajustar `pm.max_children` conforme a RAM da VPS.
+- Repetir `npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8` contra o dominio real.
 - Manter headers de seguranca no servidor final.
 
 ### 13. Logs e auditoria

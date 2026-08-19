@@ -12,7 +12,7 @@ Na raiz do projeto:
 docker compose up --build
 ```
 
-O Docker sobe MySQL e backend juntos. O backend usa `DB_HOST=mysql` dentro da rede interna dos containers.
+O Docker sobe MySQL e backend juntos. O backend usa `DB_HOST=mysql` dentro da rede interna dos containers e roda com Nginx + PHP-FPM na porta externa `8020`.
 
 Para rodar em segundo plano:
 

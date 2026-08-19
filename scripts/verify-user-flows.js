@@ -21,12 +21,17 @@ function assert(condition, message) {
 
 async function readResponse(response) {
   const contentType = response.headers.get("content-type") || "";
+  const text = await response.text();
 
-  if (contentType.includes("application/json")) {
-    return response.json();
+  if (text === "") {
+    return null;
   }
 
-  return response.text();
+  if (contentType.includes("application/json")) {
+    return JSON.parse(text);
+  }
+
+  return text;
 }
 
 async function request(pathname, options = {}) {

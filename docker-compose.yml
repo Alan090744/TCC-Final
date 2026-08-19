@@ -3,6 +3,7 @@ services:
     image: mysql:8.0
     container_name: cps-academy-mysql
     restart: unless-stopped
+    command: ["mysqld", "--max-connections=600"]
     environment:
       MYSQL_ROOT_PASSWORD: root_local_2026
       MYSQL_ROOT_HOST: "%"
@@ -35,6 +36,7 @@ services:
       DB_DATABASE: cps_academy
       DB_USERNAME: cps_academy
       DB_PASSWORD: cps_academy_2026
+      DB_PERSISTENT_CONNECTIONS: "true"
       DB_ROOT_USERNAME: root
       DB_ROOT_PASSWORD: root_local_2026
       SEED_DEMO_USERS: "true"

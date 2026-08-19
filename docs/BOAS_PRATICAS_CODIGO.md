@@ -13,6 +13,7 @@ Frontend: HTML, CSS e JavaScript em html/, css/ e js/
 Backend: PHP em php/
 Banco: MySQL via Docker
 Execucao: Docker Compose
+Servidor backend Docker: Nginx + PHP-FPM
 ```
 
 O backend antigo em Python/Django foi removido. Novas funcionalidades de servidor devem ser feitas em PHP, principalmente em `php/app.php` ou em novos arquivos PHP dentro de `php/` se o codigo crescer demais.
@@ -73,7 +74,7 @@ Quando criar um endpoint novo, defina:
 - A rota de video deve manter suporte a `Range`/HTTP 206 para permitir avancar e voltar no player.
 - O frontend nao deve voltar a baixar videos protegidos como Blob inteiro.
 - Antes de alterar upload, player ou rota de video, rode `npm.cmd run verify:flows`.
-- Para producao real, planeje trocar o servidor `php -S` por Nginx + PHP-FPM e avaliar cookie HttpOnly ou URL assinada curta para acesso ao video.
+- Para producao real, mantenha Nginx + PHP-FPM, ajuste workers conforme a VPS e avalie cookie HttpOnly ou URL assinada curta para acesso ao video.
 
 ## Frontend JavaScript
 

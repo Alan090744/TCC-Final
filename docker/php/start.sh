@@ -31,8 +31,14 @@ if [ "$attempt" -gt 60 ]; then
   exit 1
 fi
 
+mkdir -p /app/php/storage/private/videos
+chown -R www-data:www-data /app/php/storage
+chown -R www-data:www-data /var/lib/nginx /var/log/nginx /run/nginx
+
 echo "Preparando banco e tabelas..."
 php /app/php/setup-database.php
+chown -R www-data:www-data /app/php/storage
 
-echo "Backend PHP/MySQL em http://127.0.0.1:8020/api/docs/"
-php -S 0.0.0.0:8020 -t /app/php/public /app/php/public/index.php
+echo "Backend PHP-FPM + Nginx em http://127.0.0.1:8020/api/docs/"
+php-fpm -D
+exec nginx -g 'daemon off;'

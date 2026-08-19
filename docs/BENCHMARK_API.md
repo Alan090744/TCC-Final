@@ -19,9 +19,9 @@ Medir quanto a API atual aguenta em Docker local simulando usuarios simultaneos 
 - Frontend: `http://127.0.0.1:5520/html/site.html`.
 - Backend: `http://127.0.0.1:8020/api/v1`.
 - MySQL interno no Docker, sem porta `3306` publicada para o usuario.
-- Backend atual ainda usando o servidor embutido do PHP: `php -S 0.0.0.0:8020`.
+- Backend atual com Nginx na porta `8020`, PHP-FPM com workers concorrentes, OPcache e conexoes PDO persistentes.
 
-Esse ambiente e bom para desenvolvimento e apresentacao de TCC, mas nao deve ser usado como medida final de producao real.
+Esse ambiente e bom para desenvolvimento, apresentacao de TCC e validacao inicial de capacidade. A medicao final deve ser repetida na VPS/hospedagem real, porque CPU, RAM, disco e rede mudam bastante.
 
 ## Ferramenta criada
 
@@ -54,6 +54,14 @@ npm.cmd run benchmark:api -- --users 500 --duration 20 --ramp 8 --timeout 15000 
 docker compose down
 ```
 
+Para repetir o teste de 1000 usuarios:
+
+```powershell
+docker compose up --build -d
+npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8 --timeout 15000 --think 250
+docker compose down
+```
+
 Para rodar um teste mais leve:
 
 ```powershell
@@ -66,7 +74,7 @@ Durante a primeira tentativa, um video antigo criptografado com chave local ante
 
 Para corrigir, o benchmark agora faz login como professor, publica um video novo usando a chave atual do ambiente e usa esse video recem-criado no teste de streaming. Assim o teste mede a API atual, nao dados antigos incompativeis com outra chave.
 
-## Resultados
+## Resultados antes da otimizacao
 
 | Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | Throughput | P95 latencia | Resultado |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -83,9 +91,9 @@ No teste de 500 usuarios:
 - Nao houve erro 500 no resultado corrigido.
 - As falhas principais foram `AbortError` por timeout de 15 segundos.
 
-## Interpretacao
+## Interpretacao antes da otimizacao
 
-A API atual nao sustenta 500 usuarios simultaneos nesse ambiente local. O gargalo aparece pela fila de requisicoes: o throughput fica praticamente parado em torno de 31 a 33 requests por segundo, enquanto a latencia sobe ate bater o timeout.
+Antes da troca de servidor, a API nao sustentava 500 usuarios simultaneos nesse ambiente local. O gargalo aparecia pela fila de requisicoes: o throughput ficava praticamente parado em torno de 31 a 33 requests por segundo, enquanto a latencia subia ate bater o timeout.
 
 Leitura pratica:
 
@@ -94,11 +102,46 @@ Leitura pratica:
 - Para 300 usuarios virtuais: a taxa de sucesso caiu para 90.3%.
 - Para 500 usuarios virtuais: a taxa de sucesso caiu para 53.3%, entao nao e seguro prometer essa carga no backend atual.
 
-O ponto principal nao e o MySQL isolado nem a rota de video estar quebrada. O problema e capacidade de concorrencia do servidor PHP embutido e do ambiente local atual.
+O ponto principal nao era o MySQL isolado nem a rota de video estar quebrada. O problema era capacidade de concorrencia do servidor PHP embutido e do ambiente local anterior.
+
+## Otimizacoes aplicadas
+
+Em 2026-08-19, foram feitas as seguintes otimizacoes:
+
+1. O backend deixou de usar `php -S`.
+2. O container PHP passou de `php:8.3-cli-alpine` para `php:8.3-fpm-alpine`.
+3. Foi adicionado Nginx na frente da API, mantendo a porta externa `8020`.
+4. Foi criada configuracao de PHP-FPM com workers concorrentes.
+5. OPcache foi habilitado no container PHP.
+6. Conexoes PDO persistentes foram habilitadas para reduzir custo de abrir conexao MySQL a cada request.
+7. O MySQL local em Docker passou a aceitar mais conexoes simultaneas.
+8. A montagem de `course_detail` deixou de buscar aulas modulo por modulo e passou a buscar todas as aulas do curso de uma vez.
+9. O calculo de progresso do curso deixou de usar tres consultas separadas e passou a usar uma consulta agregada.
+10. Videos novos passaram a usar formato criptografado `CPSENC3`, com blocos independentes para responder HTTP Range sem descriptografar o video inteiro.
+11. O benchmark passou a limpar aulas antigas de benchmark antes de publicar uma nova aula de teste.
+
+## Resultados depois da otimizacao
+
+O teste de 500 usuarios foi repetido com `--duration 15 --ramp 5`. O teste de 1000 usuarios foi executado com `--duration 20 --ramp 8`.
+
+| Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | Throughput | P95 latencia | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 500 | 3557 | 100.0% | 0 | 159.13 req/s | 3238 ms | Sustenta com folga local |
+| 1000 | 4771 | 100.0% | 0 | 145.19 req/s | 7195 ms | Sustenta como stress local |
+
+No teste final de 1000 usuarios:
+
+- Status HTTP retornados: `200` e `206`.
+- `206` confirma que o video protegido respondeu com HTTP Range.
+- Nao houve erro 500.
+- Nao houve timeout.
+- A latencia p95 ficou em 7195 ms, entao a API passou no criterio de estabilidade, mas ainda deve ser revalidada na hospedagem final.
+
+Durante o stress de 1000 usuarios, o PHP-FPM registrou aviso de `pm.max_children` atingido. Foi testado um pool estatico maior, mas ele piorou o resultado local. Por isso a configuracao final ficou em pool dinamico com 128 workers, que teve melhor equilibrio entre throughput e latencia nesta maquina. Na VPS final, esse numero deve ser ajustado conforme RAM/CPU reais.
 
 ## Recomendacao para hospedagem
 
-Para tentar suportar uma plateia grande acessando ao mesmo tempo, principalmente com videos, o proximo passo tecnico e trocar o backend de producao para:
+Para tentar suportar uma plateia grande acessando ao mesmo tempo, principalmente com videos, a hospedagem deve manter:
 
 - Nginx + PHP-FPM;
 - OPcache habilitado;
@@ -118,6 +161,6 @@ Para TCC, se a apresentacao for neste mes, a rota mais segura e:
 
 ## Conclusao
 
-Estado atual do benchmark: **bom para desenvolvimento e apresentacao controlada, mas insuficiente para 500 usuarios simultaneos reais**.
+Estado atual do benchmark: **500 usuarios virtuais passam com folga no Docker local otimizado; 1000 usuarios virtuais passam como stress local com 100% de sucesso e p95 de 7195 ms**.
 
-Para chegar perto de 500 usuarios com estabilidade, a prioridade e transformar o container do backend de `php -S` para uma arquitetura de producao com Nginx + PHP-FPM e repetir os benchmarks no servidor final.
+Para considerar isso promessa de producao, ainda e obrigatorio repetir o benchmark no servidor final com dominio, HTTPS, banco final e videos de tamanho parecido com os usados na apresentacao.

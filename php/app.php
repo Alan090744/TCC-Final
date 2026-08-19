@@ -7,7 +7,9 @@ const CPS_STORAGE_DIR = __DIR__ . '/storage';
 const CPS_ENCRYPTION_PREFIX = 'enc:v1:';
 const CPS_VIDEO_MAGIC = 'CPSENC1';
 const CPS_VIDEO_STREAM_MAGIC = 'CPSENC2';
+const CPS_VIDEO_CHUNK_MAGIC = 'CPSENC3';
 const CPS_VIDEO_STREAM_CHUNK_BYTES = 1048576;
+const CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES = 1048576;
 const CPS_LOCAL_KEY_FILENAME = 'app-local.key';
 
 function cps_load_env(): array
@@ -81,11 +83,17 @@ function cps_pdo(?string $database = null, bool $root = false): PDO
         $dsn = "mysql:host={$host};port={$port};charset=utf8mb4";
     }
 
-    return new PDO($dsn, $user ?? '', $password ?? '', [
+    $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+    ];
+
+    if (!$root && cps_env_bool('DB_PERSISTENT_CONNECTIONS', true)) {
+        $options[PDO::ATTR_PERSISTENT] = true;
+    }
+
+    return new PDO($dsn, $user ?? '', $password ?? '', $options);
 }
 
 function cps_json_input(): array
@@ -485,6 +493,11 @@ function cps_mime_from_video_path(string $path): string
 
 function cps_encrypt_file(string $source, string $target): void
 {
+    if (function_exists('sodium_crypto_secretbox')) {
+        cps_encrypt_file_chunked($source, $target);
+        return;
+    }
+
     if (function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
         cps_encrypt_file_stream($source, $target);
         return;
@@ -511,6 +524,68 @@ function cps_encrypt_file_legacy(string $source, string $target): void
 
     if (file_put_contents($target, CPS_VIDEO_MAGIC . $iv . $tag . $cipher, LOCK_EX) === false) {
         throw new RuntimeException('Nao foi possivel salvar o arquivo criptografado.');
+    }
+}
+
+function cps_encrypt_file_chunked(string $source, string $target): void
+{
+    $plainSize = filesize($source);
+
+    if ($plainSize === false || $plainSize < 1) {
+        throw new RuntimeException('Arquivo enviado invalido.');
+    }
+
+    $input = fopen($source, 'rb');
+
+    if ($input === false) {
+        throw new RuntimeException('Nao foi possivel ler o arquivo enviado.');
+    }
+
+    $output = fopen($target, 'wb');
+
+    if ($output === false) {
+        fclose($input);
+        throw new RuntimeException('Nao foi possivel salvar o arquivo criptografado.');
+    }
+
+    try {
+        $noncePrefix = random_bytes(16);
+        $metadata = [
+            'version' => 3,
+            'chunk_size' => CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES,
+            'plain_size' => $plainSize,
+            'nonce_prefix' => base64_encode($noncePrefix),
+        ];
+        $headerJson = json_encode($metadata, JSON_UNESCAPED_SLASHES);
+
+        if (!is_string($headerJson) || $headerJson === '') {
+            throw new RuntimeException('Nao foi possivel preparar metadados do video.');
+        }
+
+        cps_write_all($output, CPS_VIDEO_CHUNK_MAGIC . pack('N', strlen($headerJson)) . $headerJson);
+        $index = 0;
+
+        while (!feof($input)) {
+            $chunk = fread($input, CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES);
+
+            if ($chunk === false) {
+                throw new RuntimeException('Nao foi possivel ler o arquivo enviado.');
+            }
+
+            if ($chunk === '') {
+                continue;
+            }
+
+            $encrypted = sodium_crypto_secretbox($chunk, cps_video_chunk_nonce($noncePrefix, $index), cps_crypto_key());
+            cps_write_all($output, $encrypted);
+            $index += 1;
+        }
+    } catch (Throwable $error) {
+        @unlink($target);
+        throw $error;
+    } finally {
+        fclose($input);
+        fclose($output);
     }
 }
 
@@ -563,6 +638,18 @@ function cps_encrypt_file_stream(string $source, string $target): void
     }
 }
 
+function cps_video_chunk_nonce(string $noncePrefix, int $index): string
+{
+    if (strlen($noncePrefix) !== 16 || $index < 0) {
+        throw new RuntimeException('Metadados do video criptografado invalidos.');
+    }
+
+    $high = intdiv($index, 4294967296);
+    $low = $index % 4294967296;
+
+    return $noncePrefix . pack('N2', $high, $low);
+}
+
 function cps_write_all($handle, string $data): void
 {
     $offset = 0;
@@ -577,6 +664,64 @@ function cps_write_all($handle, string $data): void
 
         $offset += $written;
     }
+}
+
+function cps_read_exact($handle, int $length): string
+{
+    $buffer = '';
+
+    while (strlen($buffer) < $length && !feof($handle)) {
+        $chunk = fread($handle, $length - strlen($buffer));
+
+        if ($chunk === false) {
+            throw new RuntimeException('Nao foi possivel ler o arquivo.');
+        }
+
+        if ($chunk === '') {
+            continue;
+        }
+
+        $buffer .= $chunk;
+    }
+
+    if (strlen($buffer) !== $length) {
+        throw new RuntimeException('Arquivo incompleto.');
+    }
+
+    return $buffer;
+}
+
+function cps_read_chunked_video_metadata($input): array
+{
+    $lengthBytes = cps_read_exact($input, 4);
+    $unpacked = unpack('Nlength', $lengthBytes);
+    $headerLength = (int)($unpacked['length'] ?? 0);
+
+    if ($headerLength < 2 || $headerLength > 16384) {
+        throw new RuntimeException('Cabecalho de video invalido.');
+    }
+
+    $headerJson = cps_read_exact($input, $headerLength);
+    $metadata = json_decode($headerJson, true);
+
+    if (!is_array($metadata)) {
+        throw new RuntimeException('Metadados de video invalidos.');
+    }
+
+    $chunkSize = (int)($metadata['chunk_size'] ?? 0);
+    $plainSize = (int)($metadata['plain_size'] ?? 0);
+    $noncePrefix = base64_decode((string)($metadata['nonce_prefix'] ?? ''), true);
+
+    if ($chunkSize < 1 || $plainSize < 1 || !is_string($noncePrefix) || strlen($noncePrefix) !== 16) {
+        throw new RuntimeException('Metadados de video incompletos.');
+    }
+
+    return [
+        'chunk_size' => $chunkSize,
+        'plain_size' => $plainSize,
+        'nonce_prefix' => $noncePrefix,
+        'data_offset' => strlen(CPS_VIDEO_CHUNK_MAGIC) + 4 + $headerLength,
+    ];
 }
 
 function cps_decrypt_file_to_temp(string $path): string
@@ -1310,7 +1455,20 @@ function cps_lesson_routes(PDO $pdo, string $method, array $segments): void
             cps_error('Aula nao encontrada.', 404);
         }
 
+        $videoFilePath = (string)($lesson['video_file_path'] ?? '');
         $pdo->prepare('DELETE FROM lessons WHERE id = ?')->execute([$id]);
+
+        if ($videoFilePath !== '') {
+            try {
+                $absoluteVideoPath = cps_storage_path($videoFilePath);
+
+                if (is_file($absoluteVideoPath)) {
+                    @unlink($absoluteVideoPath);
+                }
+            } catch (Throwable) {
+            }
+        }
+
         cps_send_json(null, 204);
     }
 
@@ -1726,13 +1884,22 @@ function cps_course_detail(PDO $pdo, array $row, ?array $user = null): array
     $course = cps_course_list($pdo, $row, $user);
     $course['description'] = $row['description'];
     $modules = cps_fetch_all($pdo, 'SELECT * FROM course_modules WHERE course_id = ? ORDER BY position', [$row['id']]);
-    $course['modules'] = array_map(function (array $module) use ($pdo) {
-        $lessons = cps_fetch_all($pdo, cps_lesson_select_sql() . ' WHERE l.module_id = ? AND l.published = 1 ORDER BY l.position', [$module['id']]);
+    $lessons = cps_fetch_all($pdo, cps_lesson_select_sql() . ' WHERE m.course_id = ? AND l.published = 1 ORDER BY m.position, l.position', [$row['id']]);
+    $lessonsByModule = [];
+
+    foreach ($lessons as $lesson) {
+        $moduleId = (int)$lesson['module_id'];
+        $lessonsByModule[$moduleId][] = cps_lesson($lesson);
+    }
+
+    $course['modules'] = array_map(function (array $module) use ($lessonsByModule) {
+        $moduleId = (int)$module['id'];
+
         return [
-            'id' => (int)$module['id'],
+            'id' => $moduleId,
             'title' => $module['title'],
             'position' => (int)$module['position'],
-            'lessons' => array_map(fn($lesson) => cps_lesson($lesson), $lessons),
+            'lessons' => $lessonsByModule[$moduleId] ?? [],
         ];
     }, $modules);
     return $course;
@@ -1770,19 +1937,32 @@ function cps_course_by_id(PDO $pdo, int $id): ?array
 
 function cps_course_progress(PDO $pdo, int $studentId, int $courseId): int
 {
-    $enrollment = cps_fetch_one($pdo, 'SELECT id FROM course_enrollments WHERE student_id = ? AND course_id = ?', [$studentId, $courseId]);
+    $progress = cps_fetch_one(
+        $pdo,
+        "SELECT
+            ce.id enrollment_id,
+            COUNT(DISTINCT CASE WHEN l.published = 1 AND (l.video_url <> '' OR l.video_file_path <> '') THEN l.id END) total_lessons,
+            COUNT(DISTINCT CASE WHEN lp.completed = 1 THEN lp.lesson_id END) completed_lessons
+        FROM course_enrollments ce
+        LEFT JOIN course_modules m ON m.course_id = ce.course_id
+        LEFT JOIN lessons l ON l.module_id = m.id
+        LEFT JOIN lesson_progress lp ON lp.enrollment_id = ce.id AND lp.lesson_id = l.id
+        WHERE ce.student_id = ? AND ce.course_id = ?
+        GROUP BY ce.id",
+        [$studentId, $courseId],
+    );
 
-    if (!$enrollment) {
+    if (!$progress) {
         return 0;
     }
 
-    $total = (int)cps_fetch_one($pdo, "SELECT COUNT(*) total FROM lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = ? AND l.published = 1 AND (l.video_url <> '' OR l.video_file_path <> '')", [$courseId])['total'];
+    $total = (int)$progress['total_lessons'];
 
     if ($total === 0) {
         return 0;
     }
 
-    $done = (int)cps_fetch_one($pdo, 'SELECT COUNT(*) total FROM lesson_progress WHERE enrollment_id = ? AND completed = 1', [$enrollment['id']])['total'];
+    $done = (int)$progress['completed_lessons'];
     return (int)round($done * 100 / $total);
 }
 
@@ -1854,18 +2034,36 @@ function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
         cps_error('Arquivo de video nao encontrado.', 404);
     }
 
-    $plainPath = cps_decrypt_file_to_temp($path);
-    cps_stream_file_response($plainPath, cps_mime_from_video_path($path));
+    cps_stream_encrypted_video_response($path, cps_mime_from_video_path($path));
 }
 
-function cps_stream_file_response(string $path, string $mime): void
+function cps_stream_encrypted_video_response(string $path, string $mime): void
 {
-    $size = filesize($path);
+    $input = fopen($path, 'rb');
 
-    if ($size === false || $size < 1) {
+    if ($input === false) {
         cps_error('Arquivo de video invalido.', 500);
     }
 
+    try {
+        $magic = cps_read_exact($input, strlen(CPS_VIDEO_CHUNK_MAGIC));
+
+        if ($magic === CPS_VIDEO_CHUNK_MAGIC) {
+            $metadata = cps_read_chunked_video_metadata($input);
+            cps_stream_chunked_video_response($input, $metadata, $mime);
+        }
+    } catch (Throwable $error) {
+        fclose($input);
+        cps_internal_error($error);
+    }
+
+    fclose($input);
+    $plainPath = cps_decrypt_file_to_temp($path);
+    cps_stream_file_response($plainPath, $mime);
+}
+
+function cps_video_range(int $size): array
+{
     $start = 0;
     $end = $size - 1;
     $status = 200;
@@ -1899,6 +2097,11 @@ function cps_stream_file_response(string $path, string $mime): void
         $status = 206;
     }
 
+    return [$start, $end, $status];
+}
+
+function cps_send_video_headers(string $mime, int $size, int $start, int $end, int $status): void
+{
     $length = $end - $start + 1;
     http_response_code($status);
     header('Content-Type: ' . $mime);
@@ -1910,7 +2113,19 @@ function cps_stream_file_response(string $path, string $mime): void
     if ($status === 206) {
         header("Content-Range: bytes {$start}-{$end}/{$size}");
     }
+}
 
+function cps_stream_file_response(string $path, string $mime): void
+{
+    $size = filesize($path);
+
+    if ($size === false || $size < 1) {
+        cps_error('Arquivo de video invalido.', 500);
+    }
+
+    [$start, $end, $status] = cps_video_range((int)$size);
+    cps_send_video_headers($mime, (int)$size, $start, $end, $status);
+    $length = $end - $start + 1;
     $handle = fopen($path, 'rb');
 
     if ($handle === false) {
@@ -1925,7 +2140,7 @@ function cps_stream_file_response(string $path, string $mime): void
     $remaining = $length;
 
     while ($remaining > 0 && !feof($handle)) {
-        $chunk = fread($handle, min(8192, $remaining));
+        $chunk = fread($handle, min(65536, $remaining));
 
         if ($chunk === false || $chunk === '') {
             break;
@@ -1933,15 +2148,52 @@ function cps_stream_file_response(string $path, string $mime): void
 
         echo $chunk;
         $remaining -= strlen($chunk);
-
-        if (function_exists('ob_get_level') && ob_get_level() > 0) {
-            @ob_flush();
-        }
-
-        flush();
     }
 
     fclose($handle);
+    exit;
+}
+
+function cps_stream_chunked_video_response($input, array $metadata, string $mime): void
+{
+    $size = (int)$metadata['plain_size'];
+
+    if ($size < 1) {
+        cps_error('Arquivo de video invalido.', 500);
+    }
+
+    [$start, $end, $status] = cps_video_range($size);
+    cps_send_video_headers($mime, $size, $start, $end, $status);
+
+    $chunkSize = (int)$metadata['chunk_size'];
+    $noncePrefix = (string)$metadata['nonce_prefix'];
+    $dataOffset = (int)$metadata['data_offset'];
+    $firstChunk = intdiv($start, $chunkSize);
+    $lastChunk = intdiv($end, $chunkSize);
+
+    for ($chunkIndex = $firstChunk; $chunkIndex <= $lastChunk; $chunkIndex += 1) {
+        $plainChunkStart = $chunkIndex * $chunkSize;
+        $plainLength = min($chunkSize, $size - $plainChunkStart);
+        $cipherLength = $plainLength + SODIUM_CRYPTO_SECRETBOX_MACBYTES;
+        $cipherOffset = $dataOffset + ($chunkIndex * ($chunkSize + SODIUM_CRYPTO_SECRETBOX_MACBYTES));
+
+        if (fseek($input, $cipherOffset) !== 0) {
+            cps_error('Nao foi possivel posicionar o video.', 500);
+        }
+
+        $cipher = cps_read_exact($input, $cipherLength);
+        $plain = sodium_crypto_secretbox_open($cipher, cps_video_chunk_nonce($noncePrefix, $chunkIndex), cps_crypto_key());
+
+        if (!is_string($plain)) {
+            throw new RuntimeException('Nao foi possivel descriptografar bloco do video.');
+        }
+
+        $sliceStart = max(0, $start - $plainChunkStart);
+        $sliceEnd = min($plainLength - 1, $end - $plainChunkStart);
+        echo substr($plain, $sliceStart, $sliceEnd - $sliceStart + 1);
+    }
+
+    fclose($input);
     exit;
 }
 

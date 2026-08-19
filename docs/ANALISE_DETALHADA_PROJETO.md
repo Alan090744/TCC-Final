@@ -48,7 +48,7 @@ Um engenheiro de software revisou principalmente o backend e apontou pontos posi
 
 ### Riscos que continuam planejados para producao
 
-- Trocar `php -S` por Nginx + PHP-FPM antes de hospedar como producao real.
+- Manter Nginx + PHP-FPM na hospedagem e ajustar workers conforme CPU/RAM da VPS.
 - Trocar token em `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite`, ou URL assinada curta para videos.
 - Remover `unsafe-inline` da CSP depois de separar scripts inline.
 - Otimizar consultas SQL com JOIN/GROUP BY onde houver N+1 perceptivel.
@@ -68,16 +68,33 @@ Foi solicitado medir quanto a API aguenta simulando uma plateia grande, com foco
 4. O script mistura requisicoes de cursos, detalhe de curso, `/auth/me/`, suporte e video protegido com HTTP Range.
 5. Foi criado `docs/BENCHMARK_API.md` com comandos, resultados e interpretacao.
 
-### Resultado medido em Docker local
+### Resultado medido antes da otimizacao
 
 - 100 usuarios virtuais: 100.0% de sucesso, p95 de 2810 ms.
 - 200 usuarios virtuais: 98.4% de sucesso, p95 de 9003 ms.
 - 300 usuarios virtuais: 90.3% de sucesso, p95 de 15006 ms.
 - 500 usuarios virtuais: 53.3% de sucesso, p95 de 15155 ms.
 
+### Otimizacoes aplicadas
+
+1. O backend deixou de usar `php -S` e passou a usar Nginx + PHP-FPM.
+2. OPcache foi habilitado no container PHP.
+3. PHP-FPM recebeu workers concorrentes para lidar com mais requisicoes simultaneas.
+4. O MySQL local passou a aceitar mais conexoes.
+5. A conexao PDO passou a usar conexoes persistentes.
+6. `course_detail` foi otimizado para evitar N+1 na listagem de aulas por modulo.
+7. O calculo de progresso do curso passou a usar uma consulta agregada.
+8. Videos novos passaram a usar criptografia por blocos `CPSENC3`, permitindo Range sem descriptografar o arquivo inteiro.
+9. O benchmark passou a limpar aulas antigas criadas por testes de carga.
+
+### Resultado medido depois da otimizacao
+
+- 500 usuarios virtuais: 100.0% de sucesso, 0 timeouts, 159.13 req/s, p95 de 3238 ms.
+- 1000 usuarios virtuais: 100.0% de sucesso, 0 timeouts, 145.19 req/s, p95 de 7195 ms.
+
 ### Conclusao
 
-O projeto esta bom para desenvolvimento e apresentacao controlada, mas o backend atual nao sustenta 500 usuarios simultaneos no Docker local. O gargalo principal e o servidor embutido `php -S`, que nao e adequado para alta concorrencia. Para buscar 500 usuarios com mais estabilidade, o proximo passo e usar Nginx + PHP-FPM em ambiente de hospedagem e repetir o benchmark no servidor real.
+O projeto agora sustenta 500 usuarios virtuais com folga no Docker local otimizado e tambem passou no stress de 1000 usuarios virtuais. A latencia de 1000 ainda nao e baixa, entao o resultado deve ser repetido na VPS final antes de prometer desempenho de producao.
 
 ## Registro de dockerizacao: um comando para frontend, backend e banco
 
@@ -158,7 +175,7 @@ Foi solicitado que os dados e arquivos dos usuarios, incluindo videos publicados
 
 ### Nota atual
 
-Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **85% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS real, cookie `HttpOnly`, Nginx + PHP-FPM, backup, monitoramento e varredura de malware em uploads.
+Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **85% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS real, cookie `HttpOnly`, backup, monitoramento e varredura de malware em uploads.
 
 ### Banco visivel para usuario
 
@@ -875,7 +892,7 @@ Ponto importante:
 
 ### `php/public/index.php`
 
-Entrada publica do backend PHP. Ele importa `php/app.php` e chama o roteador da aplicacao. O servidor embutido do PHP aponta para esta pasta, deixando somente `php/public/` exposto como raiz publica.
+Entrada publica do backend PHP. Ele importa `php/app.php` e chama o roteador da aplicacao. No Docker atual, o Nginx aponta para esta pasta e encaminha as requisicoes ao PHP-FPM, deixando somente `php/public/` exposto como raiz publica.
 
 ### `php/setup-database.php`
 
