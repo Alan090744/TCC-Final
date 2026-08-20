@@ -47,6 +47,11 @@
         return null;
       }
 
+      if (stored.apiToken) {
+        delete stored.apiToken;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+      }
+
       const session = Object.assign({}, DEFAULT_SESSION, stored || {});
       session.accessibility = normalizeAccessibility(stored.accessibility);
       return session;
@@ -77,16 +82,10 @@
     return normalized;
   }
 
-  function revokeSessionToken(session) {
-    if (!session || !session.apiToken) {
-      return;
-    }
-
+  function revokeSessionToken() {
     fetch(`${API_BASE}/auth/logout/`, {
       method: "POST",
-      headers: {
-        Authorization: `Token ${session.apiToken}`,
-      },
+      credentials: "include",
       keepalive: true,
     }).catch(() => {});
   }
@@ -405,7 +404,7 @@
 
     document.querySelectorAll("[data-logout]").forEach((link) => {
       link.addEventListener("click", () => {
-        revokeSessionToken(readSession());
+        revokeSessionToken();
         localStorage.removeItem(STORAGE_KEY);
       });
     });
@@ -716,14 +715,14 @@
     window.addEventListener("resize", renderCropImage);
 
     widget.querySelector("[data-logout]").addEventListener("click", () => {
-      revokeSessionToken(session);
+      revokeSessionToken();
       accountStore.clearSession();
     });
 
     widget
       .querySelector("[data-switch-account]")
       .addEventListener("click", () => {
-        revokeSessionToken(session);
+        revokeSessionToken();
         accountStore.clearSession();
       });
 

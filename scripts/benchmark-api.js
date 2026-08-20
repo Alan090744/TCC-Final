@@ -216,11 +216,52 @@ async function readPayload(response) {
   return text;
 }
 
+function setCookieHeaders(headers) {
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+
+  const value = headers.get("set-cookie");
+  return value ? value.split(/,(?=\s*[^;,]+=)/) : [];
+}
+
+function createCookieJar() {
+  const cookies = new Map();
+
+  return {
+    apply(headers) {
+      if (cookies.size) {
+        headers.set(
+          "Cookie",
+          Array.from(cookies.entries())
+            .map(([name, value]) => `${name}=${value}`)
+            .join("; "),
+        );
+      }
+    },
+    store(response) {
+      setCookieHeaders(response.headers).forEach((header) => {
+        const [pair] = header.split(";");
+        const separator = pair.indexOf("=");
+
+        if (separator > 0) {
+          cookies.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+        }
+      });
+    },
+    header() {
+      return Array.from(cookies.entries())
+        .map(([name, value]) => `${name}=${value}`)
+        .join("; ");
+    },
+  };
+}
+
 async function apiRequest(config, metrics, label, pathname, options = {}) {
   const headers = new Headers(options.headers || {});
 
-  if (options.token) {
-    headers.set("Authorization", `Token ${options.token}`);
+  if (options.cookieJar) {
+    options.cookieJar.apply(headers);
   }
 
   let body = options.body;
@@ -236,6 +277,7 @@ async function apiRequest(config, metrics, label, pathname, options = {}) {
     body,
     timeoutMs: config.timeoutMs,
   });
+  options.cookieJar?.store(response);
   const payload = await readPayload(response);
 
   if (!response.ok) {
@@ -247,21 +289,24 @@ async function apiRequest(config, metrics, label, pathname, options = {}) {
 }
 
 async function login(config, metrics, credentials, expectedRole) {
+  const cookieJar = createCookieJar();
   const session = await apiRequest(config, metrics, "login", "/auth/login/", {
     method: "POST",
+    cookieJar,
     body: credentials,
   });
 
-  if (!session.token || session.user?.role !== expectedRole) {
+  if (session.token || !cookieJar.header().includes("cps_auth_token=") || session.user?.role !== expectedRole) {
     throw new Error(`Login invalido para ${credentials.email}.`);
   }
 
+  session.cookieJar = cookieJar;
   return session;
 }
 
 async function cleanupBenchmarkLessons(config, metrics, teacher) {
   const lessons = await apiRequest(config, metrics, "cleanup_list_lessons", "/learning/lessons/?mine=1", {
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
   });
   const benchmarkLessons = (lessons.results || []).filter((lesson) =>
     String(lesson.title || "").startsWith("Benchmark video "),
@@ -270,7 +315,7 @@ async function cleanupBenchmarkLessons(config, metrics, teacher) {
   for (const lesson of benchmarkLessons) {
     await apiRequest(config, metrics, "cleanup_delete_lesson", `/learning/lessons/${lesson.id}/`, {
       method: "DELETE",
-      token: teacher.token,
+      cookieJar: teacher.cookieJar,
     });
   }
 }
@@ -291,7 +336,7 @@ async function uploadVideoFixture(config, metrics, teacher, course) {
 
   return apiRequest(config, metrics, "create_lesson", "/learning/lessons/", {
     method: "POST",
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
     body: form,
   });
 }
@@ -321,7 +366,7 @@ async function prepareScenario(config, metrics) {
 
   await apiRequest(config, metrics, "enroll", `/learning/courses/${encodeURIComponent(course.slug)}/enroll/`, {
     method: "POST",
-    token: student.token,
+    cookieJar: student.cookieJar,
   });
 
   let courseDetail = await apiRequest(
@@ -329,7 +374,7 @@ async function prepareScenario(config, metrics) {
     metrics,
     "course_detail",
     `/learning/courses/${encodeURIComponent(course.slug)}/`,
-    { token: student.token },
+    { cookieJar: student.cookieJar },
   );
   let lesson = null;
 
@@ -341,7 +386,7 @@ async function prepareScenario(config, metrics) {
       metrics,
       "course_detail",
       `/learning/courses/${encodeURIComponent(course.slug)}/`,
-      { token: student.token },
+      { cookieJar: student.cookieJar },
     );
     lesson = findLessonById(courseDetail, lesson.id) || lesson;
   }
@@ -388,21 +433,21 @@ async function runAction(config, metrics, context, action) {
       metrics,
       "course_detail",
       `/learning/courses/${encodeURIComponent(context.course.slug)}/`,
-      { token: context.student.token },
+      { cookieJar: context.student.cookieJar },
     );
     return;
   }
 
   if (action === "me") {
     await apiRequest(config, metrics, "me", "/auth/me/", {
-      token: context.student.token,
+      cookieJar: context.student.cookieJar,
     });
     return;
   }
 
   if (action === "support_tickets") {
     await apiRequest(config, metrics, "support_tickets", "/teaching/support-tickets/", {
-      token: context.student.token,
+      cookieJar: context.student.cookieJar,
     });
     return;
   }
@@ -411,10 +456,9 @@ async function runAction(config, metrics, context, action) {
     const videoUrl = new URL(context.lesson.video_source_url);
     const start = Math.floor(Math.random() * 50000);
     const end = start + 65535;
-    videoUrl.searchParams.set("access_token", context.student.token);
 
     const response = await timedFetch(metrics, "video_range", videoUrl.toString(), {
-      headers: { Range: `bytes=${start}-${end}` },
+      headers: { Cookie: context.student.cookieJar.header(), Range: `bytes=${start}-${end}` },
       timeoutMs: config.timeoutMs,
     });
 

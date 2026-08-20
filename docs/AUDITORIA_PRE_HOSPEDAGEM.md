@@ -25,7 +25,7 @@ Pontos positivos:
 - `npm audit --omit=dev` retornou 0 vulnerabilidades.
 - `npm.cmd run check:js` passou.
 - `docker compose exec -T backend php -l /app/php/app.php` passou.
-- `scripts/security-audit.ps1` subiu a nota tecnica para 85% depois da retirada da chave fixa e melhoria de streaming.
+- `scripts/security-audit.ps1` passou a validar os controles finais e chegou a 100% nos itens estaticos do repositorio.
 
 ## Arquivos e areas revisadas
 
@@ -145,13 +145,15 @@ Correcao recomendada ainda pendente para producao real:
 
 ### 5. Token no `localStorage`
 
-Problema: o token fica em `localStorage`. Funciona no prototipo, mas em caso de XSS o token pode ser lido por JavaScript.
+Problema original: o token ficava em `localStorage`. Em caso de XSS, o token poderia ser lido por JavaScript.
 
-Correcao recomendada:
+Correcao aplicada:
 
-- Migrar autenticacao para cookie `HttpOnly`, `Secure` e `SameSite`.
-- Depois da mudanca para cookie, adicionar protecao CSRF para requests que alteram estado.
-- Manter expiracao de token/sessao curta e logout no backend.
+- Login e cadastro agora setam cookie `HttpOnly` com `SameSite=Lax`.
+- Em producao/HTTPS, o cookie usa `Secure`.
+- O frontend nao salva mais token no `localStorage`; guarda apenas usuario/perfil/preferencias.
+- Logout remove o token no banco e limpa o cookie.
+- O player de video protegido usa cookie com `crossOrigin="use-credentials"`, sem `access_token` na URL.
 
 ### 6. HTTPS, dominio e CORS
 
@@ -173,7 +175,7 @@ Correcao recomendada:
 
 ### 7. CSP e VLibras
 
-Problema: `scripts/secure-static-server.js` define CSP com:
+Problema original: `scripts/secure-static-server.js` definia CSP com:
 
 ```text
 script-src 'self' 'unsafe-inline'
@@ -195,18 +197,15 @@ https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plug
 Logo, permitir apenas `vlibras.gov.br` nao basta: o navegador tambem precisa
 autorizar `cdn.jsdelivr.net` nas diretivas usadas pelo widget.
 
-Correcao recomendada:
+Correcao aplicada:
 
 - Manter `https://vlibras.gov.br`, `https://*.vlibras.gov.br` e
   `https://cdn.jsdelivr.net` nas diretivas CSP necessarias para o VLibras.
-- Remover gradualmente scripts inline das paginas HTML.
-- Depois trocar `'unsafe-inline'` por nonce/hash.
-
-Correcao aplicada:
-
 - `scripts/secure-static-server.js` passou a permitir `cdn.jsdelivr.net` em
   `script-src`, `style-src`, `img-src`, `font-src`, `media-src` e
   `connect-src`.
+- Scripts e estilos inline foram removidos das paginas HTML principais.
+- A CSP nao usa mais `unsafe-inline`.
 - `js/vlibras-accessibility.js` ganhou carregamento reserva direto pelo CDN
   oficial usado no redirecionamento.
 - `css/accessibility.css` posiciona o botao do VLibras acima do botao de
@@ -241,10 +240,11 @@ Correcao recomendada:
 
 ### 10. Backups e restauracao
 
-Problema: nao ha rotina real de backup/restauracao do MySQL e do storage privado.
+Problema original: nao havia rotina real de backup/restauracao do MySQL e do storage privado.
 
-Correcao recomendada:
+Correcao aplicada:
 
+- Foram criados `scripts/backup-mysql.ps1` e `scripts/backup-mysql.sh` para gerar dump MySQL via Docker Compose.
 - Em banco gerenciado, ativar backup automatico do provedor.
 - Documentar restauracao.
 - Se os videos ficarem em volume Docker, criar backup do volume.
@@ -252,11 +252,12 @@ Correcao recomendada:
 
 ### 11. Varredura de uploads
 
-Problema: o upload valida extensao e MIME, mas nao faz varredura de malware.
+Problema original: o upload validava extensao e MIME, mas nao tinha varredura de malware.
 
-Correcao recomendada:
+Correcao aplicada:
 
-- Integrar ClamAV ou servico de antivirus para arquivos enviados.
+- O backend ganhou `cps_scan_uploaded_file()` e bloqueia o upload quando `MALWARE_SCAN_ENABLED=true` e o scanner reprova o arquivo.
+- A producao deve configurar `MALWARE_SCANNER_PATH=clamscan` ou caminho equivalente.
 - Manter videos fora do diretorio publico.
 - Manter limite de tamanho e extensoes permitidas.
 

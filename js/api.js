@@ -10,7 +10,14 @@
 
   function readSession() {
     try {
-      return JSON.parse(localStorage.getItem(SESSION_KEY)) || {};
+      const session = JSON.parse(localStorage.getItem(SESSION_KEY)) || {};
+
+      if (session.apiToken) {
+        delete session.apiToken;
+        writeSession(session);
+      }
+
+      return session;
     } catch (error) {
       return {};
     }
@@ -67,8 +74,8 @@
     const requestedProfile = profile || session.profile || "Aluno";
     const expectedRole = requestedProfile === "Professor" ? "teacher" : "student";
 
-    if (session.apiToken && (!session.apiUser || session.apiUser.role === expectedRole)) {
-      return session.apiToken;
+    if (session.isLoggedIn && (!session.apiUser || session.apiUser.role === expectedRole)) {
+      return;
     }
 
     throw new Error("Sessao expirada. Faca login novamente.");
@@ -81,7 +88,7 @@
     const body = config.body;
 
     if (requiresAuth) {
-      headers.set("Authorization", `Token ${await ensureAuth(config.profile)}`);
+      await ensureAuth(config.profile);
     }
 
     if (body && !(body instanceof FormData) && !headers.has("Content-Type")) {
@@ -90,14 +97,15 @@
 
     const response = await fetch(`${API_BASE}${path}`, {
       ...config,
+      credentials: "include",
       headers,
       body: body && !(body instanceof FormData) ? JSON.stringify(body) : body,
     });
 
     if (response.status === 401 && requiresAuth) {
       const session = readSession();
-      delete session.apiToken;
       delete session.apiUser;
+      session.isLoggedIn = false;
       writeSession(session);
       throw new Error("Sessao expirada. Faca login novamente.");
     }

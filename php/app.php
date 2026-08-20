@@ -11,6 +11,7 @@ const CPS_VIDEO_CHUNK_MAGIC = 'CPSENC3';
 const CPS_VIDEO_STREAM_CHUNK_BYTES = 1048576;
 const CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES = 262144;
 const CPS_LOCAL_KEY_FILENAME = 'app-local.key';
+const CPS_AUTH_COOKIE_NAME = 'cps_auth_token';
 
 class CpsServiceBusyException extends RuntimeException
 {
@@ -508,10 +509,10 @@ function cps_apply_cors(): void
     if ($origin !== '' && in_array($origin, cps_allowed_origins(), true)) {
         header("Access-Control-Allow-Origin: {$origin}");
         header('Vary: Origin');
+        header('Access-Control-Allow-Credentials: true');
     }
 
-    header('Access-Control-Allow-Credentials: false');
-    header('Access-Control-Allow-Headers: Authorization, Content-Type');
+    header('Access-Control-Allow-Headers: Authorization, Content-Type, X-Requested-With');
     header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
@@ -522,6 +523,54 @@ function cps_apply_cors(): void
         http_response_code(204);
         exit;
     }
+}
+
+function cps_is_secure_request(): bool
+{
+    $https = strtolower((string)($_SERVER['HTTPS'] ?? ''));
+    $forwardedProto = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+
+    return $https === 'on' || $https === '1' || $forwardedProto === 'https';
+}
+
+function cps_auth_cookie_secure(): bool
+{
+    if (cps_env('AUTH_COOKIE_SECURE') !== null) {
+        return cps_env_bool('AUTH_COOKIE_SECURE', true);
+    }
+
+    return cps_env('APP_ENV', 'local') === 'production' || cps_is_secure_request();
+}
+
+function cps_auth_cookie_options(int $expiresAt): array
+{
+    $sameSite = ucfirst(strtolower(cps_env('AUTH_COOKIE_SAMESITE', 'Lax') ?? 'Lax'));
+
+    if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) {
+        $sameSite = 'Lax';
+    }
+
+    if ($sameSite === 'None' && !cps_auth_cookie_secure()) {
+        $sameSite = 'Lax';
+    }
+
+    return [
+        'expires' => $expiresAt,
+        'path' => '/api/v1',
+        'secure' => cps_auth_cookie_secure(),
+        'httponly' => true,
+        'samesite' => $sameSite,
+    ];
+}
+
+function cps_set_auth_cookie(string $token, int $expiresAt): void
+{
+    setcookie(CPS_AUTH_COOKIE_NAME, $token, cps_auth_cookie_options($expiresAt));
+}
+
+function cps_clear_auth_cookie(): void
+{
+    setcookie(CPS_AUTH_COOKIE_NAME, '', cps_auth_cookie_options(time() - 3600));
 }
 
 function cps_quote_identifier(string $value): string
@@ -629,6 +678,39 @@ function cps_validate_video_dimensions(string $path): void
             . '.'
         );
     }
+}
+
+function cps_scan_uploaded_file(string $path): void
+{
+    if (!cps_env_bool('MALWARE_SCAN_ENABLED', false)) {
+        return;
+    }
+
+    if (!is_file($path)) {
+        cps_error('Arquivo enviado invalido.');
+    }
+
+    if (!function_exists('exec')) {
+        cps_error('Varredura de malware indisponivel no servidor.', 503);
+    }
+
+    $scanner = trim(cps_env('MALWARE_SCANNER_PATH', 'clamscan') ?? 'clamscan');
+    $command = escapeshellcmd($scanner) . ' --no-summary --infected ' . escapeshellarg($path);
+    $output = [];
+    $exitCode = 2;
+
+    exec($command, $output, $exitCode);
+
+    if ($exitCode === 0) {
+        return;
+    }
+
+    if ($exitCode === 1) {
+        cps_error('O arquivo enviado foi bloqueado pela varredura de seguranca.');
+    }
+
+    error_log('[CPS Academy] Malware scan failed: ' . implode(' ', $output));
+    cps_error('Nao foi possivel concluir a varredura de seguranca do upload.', 503);
 }
 
 function cps_encrypt_file(string $source, string $target): void
@@ -1534,6 +1616,7 @@ function cps_auth_routes(PDO $pdo, string $method, array $segments): void
     if ($method === 'POST' && $action === 'logout') {
         $auth = cps_require_user($pdo);
         $pdo->prepare('DELETE FROM auth_tokens WHERE token = ?')->execute([$auth['token']]);
+        cps_clear_auth_cookie();
         cps_send_json(null, 204);
     }
 
@@ -2057,22 +2140,27 @@ function cps_record_login_attempt(PDO $pdo, string $email, bool $successful): vo
 function cps_issue_auth_token(PDO $pdo, array $user): array
 {
     $token = bin2hex(random_bytes(32));
-    $expiresAt = date('Y-m-d H:i:s', time() + (int)cps_env('AUTH_TOKEN_TTL_SECONDS', '28800'));
+    $expiresAtTimestamp = time() + (int)cps_env('AUTH_TOKEN_TTL_SECONDS', '28800');
+    $expiresAt = date('Y-m-d H:i:s', $expiresAtTimestamp);
     $pdo->prepare('DELETE FROM auth_tokens WHERE user_id = ?')->execute([$user['id']]);
     $pdo->prepare('INSERT INTO auth_tokens (token, user_id, expires_at) VALUES (?, ?, ?)')->execute([$token, $user['id'], $expiresAt]);
+    cps_set_auth_cookie($token, $expiresAtTimestamp);
 
     return [
-        'token' => $token,
         'expires_at' => cps_iso($expiresAt),
         'user' => cps_user($user),
     ];
 }
 
-function cps_require_user(PDO $pdo, bool $allowQueryToken = false): array
+function cps_require_user(PDO $pdo): array
 {
-    $auth = cps_optional_user($pdo, $allowQueryToken);
+    $auth = cps_optional_user($pdo);
 
     if (!$auth) {
+        if (!empty($_COOKIE[CPS_AUTH_COOKIE_NAME])) {
+            cps_clear_auth_cookie();
+        }
+
         cps_error('Sessao expirada. Faca login novamente.', 401);
     }
 
@@ -2090,15 +2178,17 @@ function cps_require_role(PDO $pdo, string $role): array
     return $auth;
 }
 
-function cps_optional_user(PDO $pdo, bool $allowQueryToken = false): ?array
+function cps_optional_user(PDO $pdo): ?array
 {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     $token = '';
 
     if (preg_match('/^Token\s+([a-f0-9]{64})$/i', $header, $matches)) {
         $token = strtolower($matches[1]);
-    } elseif ($allowQueryToken && preg_match('/^[a-f0-9]{64}$/i', (string)($_GET['access_token'] ?? ''))) {
-        $token = strtolower((string)$_GET['access_token']);
+    } elseif (preg_match('/^Bearer\s+([a-f0-9]{64})$/i', $header, $matches)) {
+        $token = strtolower($matches[1]);
+    } elseif (preg_match('/^[a-f0-9]{64}$/i', (string)($_COOKIE[CPS_AUTH_COOKIE_NAME] ?? ''))) {
+        $token = strtolower((string)$_COOKIE[CPS_AUTH_COOKIE_NAME]);
     } else {
         return null;
     }
@@ -2206,19 +2296,39 @@ function cps_course_detail(PDO $pdo, array $row, ?array $user = null): array
 
 function cps_enrollments(PDO $pdo, int $studentId): array
 {
-    $rows = cps_fetch_all($pdo, 'SELECT e.*, c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM course_enrollments e JOIN courses c ON c.id = e.course_id JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE e.student_id = ? ORDER BY c.title', [$studentId]);
-    return array_map(fn($row) => cps_enrollment($pdo, $row), $rows);
+    $rows = cps_fetch_all($pdo, 'SELECT e.id enrollment_id, e.student_id, e.course_id, e.created_at enrollment_created_at, e.updated_at enrollment_updated_at, c.*, cat.id category_id, cat.name category_name, cat.slug category_slug, cat.description category_description, u.id instructor_id, u.email instructor_email, u.email_cipher instructor_email_cipher, u.first_name instructor_first_name, u.last_name instructor_last_name, u.role instructor_role, u.avatar_url instructor_avatar_url FROM course_enrollments e JOIN courses c ON c.id = e.course_id JOIN categories cat ON cat.id = c.category_id LEFT JOIN users u ON u.id = c.instructor_id WHERE e.student_id = ? ORDER BY c.title', [$studentId]);
+    $courseIds = array_map(fn($row) => (int)$row['course_id'], $rows);
+    $enrollmentIds = array_map(fn($row) => (int)$row['enrollment_id'], $rows);
+    $progressByCourse = cps_course_progress_map($pdo, $studentId, $courseIds);
+    $lessonProgressByEnrollment = cps_lesson_progress_map($pdo, $enrollmentIds);
+
+    return array_map(
+        fn($row) => cps_enrollment(
+            $pdo,
+            $row,
+            $progressByCourse[(int)$row['course_id']] ?? 0,
+            $lessonProgressByEnrollment[(int)$row['enrollment_id']] ?? [],
+        ),
+        $rows,
+    );
 }
 
-function cps_enrollment(PDO $pdo, array $row): array
+function cps_enrollment(PDO $pdo, array $row, ?int $courseProgress = null, ?array $lessonProgress = null): array
 {
-    $course = isset($row['title']) ? cps_course_list($pdo, $row, ['id' => $row['student_id'], 'role' => 'student']) : cps_course_list($pdo, cps_course_by_id($pdo, (int)$row['course_id']), ['id' => $row['student_id'], 'role' => 'student']);
-    $progress = cps_fetch_all($pdo, 'SELECT lp.*, l.id lesson_id, l.title lesson_title FROM lesson_progress lp JOIN lessons l ON l.id = lp.lesson_id WHERE lp.enrollment_id = ?', [$row['id']]);
+    $enrollmentId = (int)($row['enrollment_id'] ?? $row['id']);
+    $studentId = (int)$row['student_id'];
+    $courseId = (int)$row['course_id'];
+    $progressPercentage = $courseProgress ?? cps_course_progress($pdo, $studentId, $courseId);
+    $course = isset($row['title'])
+        ? cps_course_list($pdo, $row, ['id' => $studentId, 'role' => 'student'], $progressPercentage)
+        : cps_course_list($pdo, cps_course_by_id($pdo, $courseId), ['id' => $studentId, 'role' => 'student'], $progressPercentage);
+    $progress = $lessonProgress ?? cps_fetch_all($pdo, 'SELECT lp.*, l.id lesson_id, l.title lesson_title FROM lesson_progress lp JOIN lessons l ON l.id = lp.lesson_id WHERE lp.enrollment_id = ?', [$enrollmentId]);
+
     return [
-        'id' => (int)$row['id'],
+        'id' => $enrollmentId,
         'course' => $course,
-        'created_at' => cps_iso($row['created_at']),
-        'progress_percentage' => cps_course_progress($pdo, (int)$row['student_id'], (int)$row['course_id']),
+        'created_at' => cps_iso($row['enrollment_created_at'] ?? $row['created_at']),
+        'progress_percentage' => $progressPercentage,
         'lesson_progress' => array_map(fn($item) => [
             'lesson' => ['id' => (int)$item['lesson_id'], 'title' => $item['lesson_title']],
             'watched_seconds' => (int)$item['watched_seconds'],
@@ -2227,6 +2337,33 @@ function cps_enrollment(PDO $pdo, array $row): array
             'updated_at' => cps_iso($item['updated_at']),
         ], $progress),
     ];
+}
+
+function cps_lesson_progress_map(PDO $pdo, array $enrollmentIds): array
+{
+    $enrollmentIds = array_values(array_unique(array_filter(array_map('intval', $enrollmentIds), fn($id) => $id > 0)));
+
+    if (!$enrollmentIds) {
+        return [];
+    }
+
+    $placeholders = implode(', ', array_fill(0, count($enrollmentIds), '?'));
+    $rows = cps_fetch_all(
+        $pdo,
+        "SELECT lp.*, l.id lesson_id, l.title lesson_title
+        FROM lesson_progress lp
+        JOIN lessons l ON l.id = lp.lesson_id
+        WHERE lp.enrollment_id IN ({$placeholders})
+        ORDER BY lp.enrollment_id, l.id",
+        $enrollmentIds,
+    );
+    $progressByEnrollment = [];
+
+    foreach ($rows as $row) {
+        $progressByEnrollment[(int)$row['enrollment_id']][] = $row;
+    }
+
+    return $progressByEnrollment;
 }
 
 function cps_course_by_id(PDO $pdo, int $id): ?array
@@ -2353,7 +2490,7 @@ function cps_user_can_access_lesson(PDO $pdo, array $user, array $lesson): bool
 
 function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
 {
-    $auth = cps_require_user($pdo, true);
+    $auth = cps_require_user($pdo);
     $lesson = cps_lesson_access_row($pdo, $lessonId);
 
     if (!$lesson || ($lesson['video_file_path'] ?? '') === '') {
@@ -2740,6 +2877,7 @@ function cps_save_video_upload(): string
         cps_error('Tipo de arquivo de video nao permitido.');
     }
 
+    cps_scan_uploaded_file($_FILES['video_file']['tmp_name']);
     cps_validate_video_dimensions($_FILES['video_file']['tmp_name']);
 
     $relativeDir = 'private/videos';

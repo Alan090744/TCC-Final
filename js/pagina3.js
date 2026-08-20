@@ -636,14 +636,6 @@
     }
   }
 
-  function readApiToken() {
-    try {
-      return JSON.parse(localStorage.getItem("cpsUserSession") || "{}").apiToken || "";
-    } catch (error) {
-      return "";
-    }
-  }
-
   function isProtectedVideoSource(source) {
     return /\/api\/v1\/learning\/lessons\/\d+\/video\//.test(String(source || ""));
   }
@@ -652,27 +644,20 @@
     const url = versionedVideoUrl(source, lesson);
 
     if (!isProtectedVideoSource(url)) {
+      video.removeAttribute("crossorigin");
       video.src = url;
-      return;
-    }
-
-    const token = readApiToken();
-
-    if (!token) {
-      warning.hidden = false;
-      warning.textContent = "Faca login novamente para carregar este video protegido.";
       return;
     }
 
     try {
       const protectedUrl = new URL(url, window.location.href);
-      protectedUrl.searchParams.set("access_token", token);
 
       if (activeVideoObjectUrl) {
         URL.revokeObjectURL(activeVideoObjectUrl);
         activeVideoObjectUrl = "";
       }
 
+      video.crossOrigin = "use-credentials";
       video.src = protectedUrl.toString();
       video.load();
       warning.hidden = true;

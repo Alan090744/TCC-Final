@@ -8,23 +8,7 @@
       content="CPS Academy: cursos de programação, trilhas de estudo e acompanhamento de progresso para alunos e professores."
     />
     <title>CPS Academy</title>
-    <script>
-      (function () {
-        try {
-          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
-          if (session && session.isLoggedIn && session.theme === "dark") {
-            document.documentElement.classList.add("account-theme-dark");
-          }
-        } catch (error) {}
-      })();
-    </script>
-    <style>
-      html.account-theme-dark,
-      html.account-theme-dark body {
-        background: #080d1b;
-        color-scheme: dark;
-      }
-    </style>
+    <script src="../js/bootstrap.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -42,11 +26,6 @@
     <link rel="stylesheet" href="../css/performance.css" />
   </head>
   <body>
-    <script>
-      if (document.documentElement.classList.contains("account-theme-dark")) {
-        document.body.classList.add("account-theme-dark");
-      }
-    </script>
     <header class="hero">
       <div class="hero-media" aria-hidden="true">
         <video

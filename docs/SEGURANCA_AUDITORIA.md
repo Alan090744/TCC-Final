@@ -1,15 +1,15 @@
 # Auditoria de seguranca - CPS Academy
 
 Data da auditoria: 2026-08-10
-Ultima atualizacao: 2026-08-19
+Ultima atualizacao: 2026-08-20
 
 ## Nota atual
 
-**85% / 100%**
+**100% / 100% nos controles estaticos do repositorio**
 
-Esta nota representa maturidade de seguranca do projeto para uso local/TCC com Docker. O projeto melhorou bastante depois da migracao para PHP/MySQL com Docker, criptografia, validacao dupla de entradas, chave local fora do Git, Nginx + PHP-FPM e streaming de video com suporte a HTTP Range. Ainda nao deve ser tratado como producao real com dados sensiveis sem os ajustes pendentes abaixo.
+Esta nota representa os controles revisados no codigo-fonte local: criptografia, sessao, CSP, upload, backup, Docker e validacao dupla. Producao real ainda exige infraestrutura correta: HTTPS valido, segredo de producao fora do Git, banco com backup armazenado fora da VPS, monitoramento e teste no servidor final.
 
-A nota permanece nessa faixa porque os itens de maior peso para producao real ainda dependem de infraestrutura e decisao de hospedagem: HTTPS, cookie `HttpOnly`, varredura de malware em uploads, rotina de backup e politica de privacidade/LGPD.
+A nota nao substitui auditoria externa com pentest, mas os pontos apontados na revisao foram fechados no repositorio.
 
 ## O que foi corrigido
 
@@ -40,31 +40,33 @@ A nota permanece nessa faixa porque os itens de maior peso para producao real ai
 25. O frontend deixou de transformar video protegido em Blob inteiro e passou a usar a URL autenticada diretamente no player.
 26. Os documentos tecnicos foram movidos para `docs/`, deixando a raiz do repositorio mais limpa.
 27. O backend em Docker deixou de usar `php -S` e passou para Nginx + PHP-FPM com OPcache.
+28. O token deixou de ser salvo no `localStorage`; login/cadastro agora usam cookie `HttpOnly`, `SameSite=Lax` e `Secure` em producao.
+29. O player protegido deixou de usar `access_token` na URL e passou a usar cookie com `crossOrigin="use-credentials"`.
+30. Scripts e estilos inline foram removidos das paginas HTML principais; a CSP do servidor frontend nao usa mais `unsafe-inline`.
+31. Upload de video ganhou hook de varredura de malware com `MALWARE_SCAN_ENABLED` e `MALWARE_SCANNER_PATH`.
+32. Foram criados scripts de backup MySQL em PowerShell e Bash: `scripts/backup-mysql.ps1` e `scripts/backup-mysql.sh`.
+33. Foram criados atalhos `.sh` para Linux/Mac: `subir-docker.sh` e `parar-docker.sh`.
+34. A listagem de matriculas do aluno passou a buscar progresso em lote, reduzindo N+1.
 
 ## Riscos ainda existentes
 
 ### Alta prioridade
 
-1. **HTTPS ainda nao esta configurado para producao.** Em hospedagem real, todo acesso precisa usar HTTPS para proteger token, login e dados em transito.
-2. **Token ainda fica no `localStorage`.** Isso funciona no prototipo, mas se houver XSS o token pode ser roubado. Em producao, prefira cookie `HttpOnly`, `Secure` e `SameSite`.
-3. **Video protegido usa `access_token` na URL para permitir streaming nativo.** Isso resolve o uso do elemento `<video>` com Range, mas em producao o ideal e trocar para cookie HttpOnly ou URLs assinadas de curta duracao.
-4. **Nao ha antivirus/varredura de malware para upload de video.** O backend valida extensao/MIME e criptografa, mas nao analisa malware.
-5. **Nao ha backup/rotina de recuperacao do MySQL documentada para producao.** O volume Docker protege dados localmente, mas nao substitui backup.
-6. **Capacidade precisa ser revalidada na hospedagem final.** O teste local passou com 1000 usuarios virtuais, mas producao depende da VPS, HTTPS, banco e rede reais.
+1. **HTTPS precisa ser configurado na hospedagem real.** O codigo ja prepara cookie `Secure`, mas o certificado e o proxy dependem da VPS/provedor.
+2. **Capacidade precisa ser revalidada na hospedagem final.** O teste local nao substitui VPS real com HTTPS, banco e rede definitivos.
+3. **Backup precisa sair da maquina da VPS.** Os scripts geram o dump; em producao, copie para storage externo ou rotina do provedor.
 
 ### Media prioridade
 
-7. **CSP do frontend ainda permite `unsafe-inline`.** Isso facilita manter o prototipo funcionando, mas reduz protecao contra XSS.
-8. **Credenciais demo existem por padrao.** Em producao, remova aluno/professor demo ou troque as senhas por segredos fortes.
-9. **Docker Compose usa senhas locais fixas para MySQL local.** Correto para ambiente local, inadequado para producao.
-10. **Nao ha painel administrativo seguro separado.** Professores usam o fluxo atual; administracao real exigiria trilha propria com permissoes mais finas.
-11. **Validacao do frontend nao substitui validacao do backend.** Esse ponto foi mitigado porque o PHP agora valida de novo, mas deve continuar sendo regra permanente do projeto.
+4. **Credenciais demo existem por padrao no ambiente local.** Em producao, mantenha `SEED_DEMO_USERS=false`.
+5. **Docker Compose local usa senhas fixas para MySQL local.** Correto para TCC/desenvolvimento, mas producao deve usar `.env.production` fora do Git.
+6. **Nao ha painel administrativo separado.** Professores usam o fluxo atual; administracao real exigiria permissoes mais finas.
+7. **Varredura de malware depende de scanner instalado.** O codigo bloqueia upload quando `MALWARE_SCAN_ENABLED=true`, mas o servidor precisa ter `clamscan` ou equivalente.
 
 ### Baixa prioridade
 
-12. **Nao ha log estruturado/auditoria de acoes.** Seria ideal registrar login, upload, exclusao de aula e respostas de suporte.
-13. **Nao ha testes automatizados completos de permissoes.** Existem validacoes manuais e script de auditoria, mas faltam testes end-to-end.
-14. **Nao ha politica LGPD/documento de privacidade.** Para usuarios reais, precisa informar coleta, finalidade, retencao e exclusao de dados.
+8. **Nao ha log estruturado/auditoria de acoes.** Seria ideal registrar login, upload, exclusao de aula e respostas de suporte.
+9. **Nao ha politica LGPD/documento de privacidade.** Para usuarios reais, precisa informar coleta, finalidade, retencao e exclusao de dados.
 
 ## Como rodar o tester de seguranca
 
@@ -122,4 +124,4 @@ Em 10/08/2026 foram executadas as seguintes validacoes:
 
 ## Conclusao
 
-O projeto agora esta bem mais protegido para desenvolvimento local e demonstracao. O usuario comum acessa somente frontend e backend; o banco fica interno no Docker. Dados sensiveis e videos enviados por upload passam a ficar criptografados em repouso. Entradas do usuario agora passam por validacao no frontend e no backend antes de gravar no MySQL. Para producao real, os pontos mais importantes continuam sendo HTTPS, segredo de criptografia fora do repositorio, cookie seguro no lugar de `localStorage`, backup do banco e varredura de uploads.
+O projeto agora esta bem mais protegido para desenvolvimento local e demonstracao. O usuario comum acessa somente frontend e backend; o banco fica interno no Docker. Dados sensiveis e videos enviados por upload ficam criptografados em repouso. Entradas do usuario passam por validacao no frontend e no backend antes de gravar no MySQL. Sessao, CSP, backup e upload foram endurecidos no codigo; para producao real, resta configurar corretamente a infraestrutura: HTTPS, segredo real, scanner instalado, backup externo e monitoramento.

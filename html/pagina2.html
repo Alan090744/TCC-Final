@@ -8,23 +8,7 @@
       content="Lista de cursos e trilhas da CPS Academy em ordem recomendada de estudos."
     />
     <title>Todos os Cursos</title>
-    <script>
-      (function () {
-        try {
-          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
-          if (session && session.isLoggedIn && session.theme === "dark") {
-            document.documentElement.classList.add("account-theme-dark");
-          }
-        } catch (error) {}
-      })();
-    </script>
-    <style>
-      html.account-theme-dark,
-      html.account-theme-dark body {
-        background: #080d1b;
-        color-scheme: dark;
-      }
-    </style>
+    <script src="../js/bootstrap.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -42,11 +26,6 @@
     <link rel="stylesheet" href="../css/performance.css" />
   </head>
   <body>
-    <script>
-      if (document.documentElement.classList.contains("account-theme-dark")) {
-        document.body.classList.add("account-theme-dark");
-      }
-    </script>
     <header class="page-hero">
       <div class="wrap">
         <a class="back" href="site.html">
@@ -162,7 +141,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 72"
+            data-progress="72"
             aria-label="Progresso de 72 porcento"
           >
             72%
@@ -193,7 +172,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 45"
+            data-progress="45"
             aria-label="Progresso de 45 porcento"
           >
             45%
@@ -224,7 +203,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 18"
+            data-progress="18"
             aria-label="Progresso de 18 porcento"
           >
             18%
@@ -255,7 +234,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 60"
+            data-progress="60"
             aria-label="Progresso de 60 porcento"
           >
             60%
@@ -286,7 +265,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 33"
+            data-progress="33"
             aria-label="Progresso de 33 porcento"
           >
             33%
@@ -317,7 +296,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 68"
+            data-progress="68"
             aria-label="Progresso de 68 porcento"
           >
             68%
@@ -348,7 +327,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 55"
+            data-progress="55"
             aria-label="Progresso de 55 porcento"
           >
             55%
@@ -379,7 +358,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 10"
+            data-progress="10"
             aria-label="Progresso de 10 porcento"
           >
             10%
@@ -410,7 +389,7 @@
         <article class="course-card">
           <strong
             class="progress"
-            style="--value: 62"
+            data-progress="62"
             aria-label="Progresso de 62 porcento"
           >
             62%

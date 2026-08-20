@@ -35,7 +35,7 @@ $Checks = @(
     @{
         Name = "Rota autenticada de video"
         Weight = 10
-        Passed = (Read-ProjectFile "php\app.php") -match "cps_stream_lesson_video" -and (Read-ProjectFile "php\app.php") -match "allowQueryToken" -and (Read-ProjectFile "js\pagina3.js") -match "access_token"
+        Passed = (Read-ProjectFile "php\app.php") -match "cps_stream_lesson_video" -and (Read-ProjectFile "php\app.php") -match "cps_require_user" -and (Read-ProjectFile "js\pagina3.js") -match "use-credentials" -and (Read-ProjectFile "js\pagina3.js") -notmatch "access_token"
     },
     @{
         Name = "Streaming de video com HTTP Range"
@@ -68,9 +68,9 @@ $Checks = @(
         Passed = (Read-ProjectFile "php\.env.example") -match "ALLOW_EXTERNAL_VIDEO_URLS=false"
     },
     @{
-        Name = "CSP presente no servidor frontend"
+        Name = "CSP presente no servidor frontend sem unsafe-inline"
         Weight = 6
-        Passed = (Read-ProjectFile "scripts\secure-static-server.js") -match "Content-Security-Policy"
+        Passed = (Read-ProjectFile "scripts\secure-static-server.js") -match "Content-Security-Policy" -and (Read-ProjectFile "scripts\secure-static-server.js") -notmatch "unsafe-inline"
     },
     @{
         Name = "Relatorio de auditoria documentado"
@@ -85,17 +85,17 @@ $Checks = @(
     @{
         Name = "Token em cookie HttpOnly"
         Weight = 7
-        Passed = (Read-ProjectFile "php\app.php") -match "HttpOnly" -and (Read-ProjectFile "php\app.php") -match "SameSite"
+        Passed = (Read-ProjectFile "php\app.php") -match "httponly.+true" -and (Read-ProjectFile "php\app.php") -match "samesite" -and (Read-ProjectFile "js\login.js") -notmatch "apiToken" -and (Read-ProjectFile "js\api.js") -notmatch "Authorization"
     },
     @{
         Name = "Varredura de malware em upload"
         Weight = 7
-        Passed = (Read-ProjectFile "php\app.php") -match "clamav|malware|virus"
+        Passed = (Read-ProjectFile "php\app.php") -match "cps_scan_uploaded_file" -and (Read-ProjectFile "php\app.php") -match "MALWARE_SCAN_ENABLED" -and (Read-ProjectFile ".env.production.example") -match "MALWARE_SCAN_ENABLED=true"
     },
     @{
         Name = "Backup automatizado do banco"
         Weight = 7
-        Passed = Test-Path -LiteralPath "scripts\backup-mysql.ps1"
+        Passed = (Test-Path -LiteralPath "scripts\backup-mysql.ps1") -and (Test-Path -LiteralPath "scripts\backup-mysql.sh")
     }
 )
 

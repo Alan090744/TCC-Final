@@ -8,23 +8,7 @@
       content="Painel do professor da CPS Academy para publicar, listar e gerenciar videoaulas."
     />
     <title>Painel do Professor</title>
-    <script>
-      (function () {
-        try {
-          const session = JSON.parse(localStorage.getItem("cpsUserSession"));
-          if (session && session.isLoggedIn && session.theme === "dark") {
-            document.documentElement.classList.add("account-theme-dark");
-          }
-        } catch (error) {}
-      })();
-    </script>
-    <style>
-      html.account-theme-dark,
-      html.account-theme-dark body {
-        background: #080d1b;
-        color-scheme: dark;
-      }
-    </style>
+    <script src="../js/bootstrap.js" data-required-role="teacher" data-login-profile="professor" data-redirect-target="site.html"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -42,11 +26,6 @@
     <link rel="stylesheet" href="../css/performance.css" />
   </head>
   <body>
-    <script>
-      if (document.documentElement.classList.contains("account-theme-dark")) {
-        document.body.classList.add("account-theme-dark");
-      }
-    </script>
     <header class="teacher-top wrap">
       <a class="back-link" href="login.html">
         <i class="fa-solid fa-arrow-left"></i>

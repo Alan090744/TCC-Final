@@ -4,6 +4,8 @@ Data da criacao: 2026-08-10
 
 Este documento define as regras de manutencao do codigo do CPS Academy. Ele existe para que qualquer integrante do grupo consiga alterar o projeto sem quebrar o backend, o frontend, o banco ou a seguranca ja aplicada.
 
+As referencias oficiais usadas para justificar decisoes tecnicas ficam em `docs/REFERENCIAS_OFICIAIS.md`. Antes de mudar seguranca, Docker, PHP, MySQL, headers HTTP ou padrao de commit, confira esse arquivo.
+
 ## Arquitetura oficial
 
 A estrutura atual do projeto deve ser mantida assim:
@@ -155,6 +157,7 @@ npm.cmd run commit:lint -- "feat(escopo): descreva a mudanca"
 docker compose up --build -d
 docker compose exec -T backend php -l /app/php/app.php
 docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:connectivity
 npm.cmd run verify:flows
 npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
 npm.cmd run stress:flows -- --users 1000 --duration 20 --ramp 8 --timeout 20000 --think 250
@@ -167,6 +170,7 @@ Depois teste manualmente:
 - Fazer login como aluno.
 - Fazer login como professor.
 - Testar pelo menos uma acao que grave dados.
+- Testar conexao frontend/backend/MySQL com `npm.cmd run verify:connectivity`.
 - Testar publicacao de video, resposta de duvida e avaliacao com `npm.cmd run verify:flows`.
 - Testar uma entrada maliciosa simples, como `<script>alert(1)</script>`, e confirmar que foi bloqueada.
 
@@ -197,7 +201,7 @@ Estes pontos nao impedem o projeto de funcionar, mas melhorariam manutencao:
 3. Dividir `js/professor.js` em modulos menores: publicacao de aula, suporte, avaliacao e videochamada.
 4. Reduzir duplicacao nos arquivos CSS grandes, principalmente `css/pagina3.css`, `css/site.css`, `css/pagina2.css` e `css/professor.css`.
 5. Transformar `scripts/verify-user-flows.js` em teste de navegador completo com clique real nas telas.
-6. Em producao, trocar `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite`.
+6. Manter tokens fora do `localStorage`; novas telas devem usar a sessao por cookie `HttpOnly`, `Secure` e `SameSite`.
 
 ## Regra final
 

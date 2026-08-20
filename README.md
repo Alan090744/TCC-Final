@@ -18,6 +18,7 @@ Projeto web da CPS Academy com frontend estatico, backend PHP + MySQL, Docker Co
 - Relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md`.
 - Benchmark e stress da API em `docs/BENCHMARK_API.md`.
 - Padrao de mensagens Git em `docs/CONVENTIONAL_COMMITS.md`.
+- Referencias oficiais e boas praticas em `docs/REFERENCIAS_OFICIAIS.md`.
 
 ## Rodar com Docker
 
@@ -109,7 +110,7 @@ O projeto tem um relatorio de seguranca em `docs/SEGURANCA_AUDITORIA.md` e um te
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\security-audit.ps1
 ```
 
-Nota atual da auditoria: **85% / 100%**.
+Nota atual da auditoria estatica: **100% / 100%** nos controles do repositorio.
 
 Observacao importante: a chave `APP_ENCRYPTION_KEY` nao deve ser enviada ao GitHub. Em local/Docker, o backend gera uma chave em `php/storage/app-local.key`. Em producao, gere outra chave e configure como segredo fora do repositorio.
 
@@ -126,8 +127,20 @@ Controles atuais:
 - Validacao de e-mail, nome, nota, URL, imagem e video.
 - Uso de PDO com prepared statements no backend para proteger contra SQL Injection.
 - Dados sensiveis criptografados antes de serem gravados.
+- Sessao por cookie `HttpOnly`/`SameSite`, sem token salvo no `localStorage`.
+- Backup MySQL disponivel em `scripts/backup-mysql.ps1` e `scripts/backup-mysql.sh`.
 
 Nao foi criado bloqueio simples contra palavras como `SELECT`, `DROP` ou `INSERT`, porque a plataforma ensina tecnologia e alunos podem perguntar sobre SQL. A protecao correta contra SQL Injection fica no backend com prepared statements.
+
+### Teste de conectividade geral
+
+Com o Docker ligado, rode:
+
+```powershell
+npm.cmd run verify:connectivity
+```
+
+Esse teste confirma se as paginas principais do frontend respondem, se os arquivos locais de CSS/JS/assets carregam, se o CORS permite a origem do frontend, se o login gera cookie `HttpOnly` sem expor token no JSON e se o backend consegue ler cursos vindos do MySQL.
 
 ### Teste de fluxos reais do usuario
 
@@ -265,5 +278,6 @@ npm.cmd run commit:lint -- "feat(escopo): descreva a mudanca"
 docker compose up --build -d
 docker compose exec -T backend php -l /app/php/app.php
 docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:connectivity
 npm.cmd run verify:flows
 ```

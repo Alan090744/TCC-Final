@@ -53,8 +53,10 @@
 
   function saveSession(session) {
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      return persistPreferences(session);
+      const safeSession = Object.assign({}, session || {});
+      delete safeSession.apiToken;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(safeSession));
+      return persistPreferences(safeSession);
     } catch (error) {
       return false;
     }

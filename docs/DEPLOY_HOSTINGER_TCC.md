@@ -140,8 +140,8 @@ npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8
 
 ## Pontos que ainda merecem evolucao
 
-- Migrar token de `localStorage` para cookie `HttpOnly`.
 - Usar Nginx/Traefik com HTTPS na VPS.
 - Configurar Cloudflare no dominio.
 - Usar object storage para videos se muitos usuarios assistirem simultaneamente.
-- Criar rotina automatica de backup.
+- Enviar os backups gerados por `scripts/backup-mysql.ps1` ou `scripts/backup-mysql.sh` para storage externo.
+- Instalar/configurar `clamscan` ou outro scanner se `MALWARE_SCAN_ENABLED=true`.

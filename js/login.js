@@ -76,6 +76,7 @@
     try {
       const response = await fetch(`${API_BASE}/auth/login/`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -124,6 +125,7 @@
     try {
       const response = await fetch(`${API_BASE}/auth/register/`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -168,7 +170,6 @@
     const sessionEmail = payload.loginEmail || email;
     const savedPreferences = accountStore.getPreferences(sessionEmail);
     const session = {
-      apiToken: payload.token,
       apiUser: payload.user,
       isLoggedIn: true,
       profile,

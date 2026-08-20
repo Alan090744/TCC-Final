@@ -284,11 +284,52 @@ async function readPayload(response) {
   return text;
 }
 
+function setCookieHeaders(headers) {
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+
+  const value = headers.get("set-cookie");
+  return value ? value.split(/,(?=\s*[^;,]+=)/) : [];
+}
+
+function createCookieJar() {
+  const cookies = new Map();
+
+  return {
+    apply(headers) {
+      if (cookies.size) {
+        headers.set(
+          "Cookie",
+          Array.from(cookies.entries())
+            .map(([name, value]) => `${name}=${value}`)
+            .join("; "),
+        );
+      }
+    },
+    store(response) {
+      setCookieHeaders(response.headers).forEach((header) => {
+        const [pair] = header.split(";");
+        const separator = pair.indexOf("=");
+
+        if (separator > 0) {
+          cookies.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+        }
+      });
+    },
+    header() {
+      return Array.from(cookies.entries())
+        .map(([name, value]) => `${name}=${value}`)
+        .join("; ");
+    },
+  };
+}
+
 async function apiRequest(config, metrics, label, pathname, options = {}) {
   const headers = new Headers(options.headers || {});
 
-  if (options.token) {
-    headers.set("Authorization", `Token ${options.token}`);
+  if (options.cookieJar) {
+    options.cookieJar.apply(headers);
   }
 
   let body = options.body;
@@ -304,6 +345,7 @@ async function apiRequest(config, metrics, label, pathname, options = {}) {
     body,
     timeoutMs: config.timeoutMs,
   });
+  options.cookieJar?.store(response);
   const payload = await readPayload(response);
 
   if (!response.ok) {
@@ -315,15 +357,18 @@ async function apiRequest(config, metrics, label, pathname, options = {}) {
 }
 
 async function login(config, metrics, credentials, expectedRole) {
+  const cookieJar = createCookieJar();
   const session = await apiRequest(config, metrics, "login", "/auth/login/", {
     method: "POST",
+    cookieJar,
     body: credentials,
   });
 
-  if (!session.token || session.user?.role !== expectedRole) {
+  if (session.token || !cookieJar.header().includes("cps_auth_token=") || session.user?.role !== expectedRole) {
     throw new Error(`Login invalido para ${credentials.email}.`);
   }
 
+  session.cookieJar = cookieJar;
   return session;
 }
 
@@ -333,7 +378,7 @@ function frontendPage(config, page) {
 
 async function cleanupStressLessons(config, metrics, teacher) {
   const lessons = await apiRequest(config, metrics, "setup_list_lessons", "/learning/lessons/?mine=1", {
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
   });
   const generatedLessons = (lessons.results || []).filter((lesson) => {
     const title = String(lesson.title || "");
@@ -343,7 +388,7 @@ async function cleanupStressLessons(config, metrics, teacher) {
   for (const lesson of generatedLessons) {
     await apiRequest(config, metrics, "setup_delete_lesson", `/learning/lessons/${lesson.id}/`, {
       method: "DELETE",
-      token: teacher.token,
+      cookieJar: teacher.cookieJar,
     });
   }
 }
@@ -351,7 +396,7 @@ async function cleanupStressLessons(config, metrics, teacher) {
 async function createSupportTicket(config, metrics, context, label, contentPrefix) {
   const ticket = await apiRequest(config, metrics, label, "/teaching/support-tickets/", {
     method: "POST",
-    token: context.student.token,
+    cookieJar: context.student.cookieJar,
     body: {
       course: context.course.id,
       subject: `Stress duvida ${context.runId}`,
@@ -383,7 +428,7 @@ async function uploadVideoLesson(config, metrics, context, title, label) {
 
   return apiRequest(config, metrics, label, "/learning/lessons/", {
     method: "POST",
-    token: context.teacher.token,
+    cookieJar: context.teacher.cookieJar,
     body: form,
   });
 }
@@ -416,7 +461,7 @@ async function prepareScenario(config, metrics) {
   for (const item of courses.results || []) {
     await apiRequest(config, metrics, "setup_enroll", `/learning/courses/${encodeURIComponent(item.slug)}/enroll/`, {
       method: "POST",
-      token: student.token,
+      cookieJar: student.cookieJar,
     });
   }
 
@@ -452,7 +497,7 @@ async function prepareScenario(config, metrics) {
       metrics,
       "setup_course_detail",
       `/learning/courses/${encodeURIComponent(course.slug)}/`,
-      { token: student.token },
+      { cookieJar: student.cookieJar },
     );
     context.lesson = findLessonById(courseDetail, lesson.id) || lesson;
     context.lessons = (courseDetail.modules || [])
@@ -521,10 +566,9 @@ async function studentWatchVideo(config, metrics, context) {
   const videoUrl = new URL(context.lesson.video_source_url);
   const start = Math.floor(Math.random() * 50000);
   const end = start + 65535;
-  videoUrl.searchParams.set("access_token", context.student.token);
 
   const response = await timedFetch(metrics, "student_watch_video_range", videoUrl.toString(), {
-    headers: { Range: `bytes=${start}-${end}` },
+    headers: { Cookie: context.student.cookieJar.header(), Range: `bytes=${start}-${end}` },
     timeoutMs: config.timeoutMs,
   });
 
@@ -576,21 +620,21 @@ async function runAction(config, metrics, context, action) {
       metrics,
       "student_course_detail",
       `/learning/courses/${encodeURIComponent(context.course.slug)}/`,
-      { token: context.student.token },
+      { cookieJar: context.student.cookieJar },
     );
     return;
   }
 
   if (action === "student_courses") {
     await apiRequest(config, metrics, "student_courses", "/learning/courses/", {
-      token: context.student.token,
+      cookieJar: context.student.cookieJar,
     });
     return;
   }
 
   if (action === "student_me") {
     await apiRequest(config, metrics, "student_me", "/auth/me/", {
-      token: context.student.token,
+      cookieJar: context.student.cookieJar,
     });
     return;
   }
@@ -598,7 +642,7 @@ async function runAction(config, metrics, context, action) {
   if (action === "student_open_question") {
     if (!context.quotas.support.tryTake()) {
       await apiRequest(config, metrics, "student_support_list", "/teaching/support-tickets/?limit=40", {
-        token: context.student.token,
+        cookieJar: context.student.cookieJar,
       });
       return;
     }
@@ -617,7 +661,7 @@ async function runAction(config, metrics, context, action) {
   if (action === "teacher_reply_question") {
     if (!context.quotas.reply.tryTake() || context.pendingReplyTicketIds.length === 0) {
       await apiRequest(config, metrics, "teacher_list_questions", "/teaching/support-tickets/?limit=40", {
-        token: context.teacher.token,
+        cookieJar: context.teacher.cookieJar,
       });
       return;
     }
@@ -625,7 +669,7 @@ async function runAction(config, metrics, context, action) {
     const ticketId = context.pendingReplyTicketIds.shift();
     await apiRequest(config, metrics, "teacher_reply_question", `/teaching/support-tickets/${ticketId}/reply/`, {
       method: "POST",
-      token: context.teacher.token,
+      cookieJar: context.teacher.cookieJar,
       body: {
         content: `Resposta do professor durante stress ${new Date().toISOString()}`,
       },
@@ -637,7 +681,7 @@ async function runAction(config, metrics, context, action) {
   if (action === "teacher_assess_student") {
     if (!context.quotas.assessment.tryTake()) {
       await apiRequest(config, metrics, "teacher_list_students", "/teaching/students/", {
-        token: context.teacher.token,
+        cookieJar: context.teacher.cookieJar,
       });
       return;
     }
@@ -646,7 +690,7 @@ async function runAction(config, metrics, context, action) {
     const score = Number((6 + Math.random() * 4).toFixed(1));
     await apiRequest(config, metrics, "teacher_assess_student", "/teaching/assessments/", {
       method: "POST",
-      token: context.teacher.token,
+      cookieJar: context.teacher.cookieJar,
       body: {
         course: assessmentCourse.id,
         student: context.student.user.id,
@@ -661,7 +705,7 @@ async function runAction(config, metrics, context, action) {
   if (action === "student_update_progress") {
     if (!context.quotas.progress.tryTake() || context.lessons.length === 0) {
       await apiRequest(config, metrics, "student_me", "/auth/me/", {
-        token: context.student.token,
+        cookieJar: context.student.cookieJar,
       });
       return;
     }
@@ -669,7 +713,7 @@ async function runAction(config, metrics, context, action) {
     const lesson = context.lessons[Math.floor(Math.random() * context.lessons.length)];
     await apiRequest(config, metrics, "student_update_progress", `/learning/lessons/${lesson.id}/progress/`, {
       method: "PUT",
-      token: context.student.token,
+      cookieJar: context.student.cookieJar,
       body: {
         watched_seconds: Math.floor(15 + Math.random() * 900),
         completed: Math.random() > 0.72,
@@ -682,7 +726,7 @@ async function runAction(config, metrics, context, action) {
   if (action === "teacher_publish_activity") {
     if (!context.quotas.publish.tryTake()) {
       await apiRequest(config, metrics, "teacher_lessons_list", "/learning/lessons/?mine=1", {
-        token: context.teacher.token,
+        cookieJar: context.teacher.cookieJar,
       });
       return;
     }
@@ -702,13 +746,13 @@ async function runAction(config, metrics, context, action) {
 
   if (action === "teacher_list_students") {
     await apiRequest(config, metrics, "teacher_list_students", "/teaching/students/", {
-      token: context.teacher.token,
+      cookieJar: context.teacher.cookieJar,
     });
     return;
   }
 
   await apiRequest(config, metrics, "teacher_list_questions", "/teaching/support-tickets/?limit=40", {
-    token: context.teacher.token,
+    cookieJar: context.teacher.cookieJar,
   });
 }
 

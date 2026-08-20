@@ -34,11 +34,52 @@ async function readResponse(response) {
   return text;
 }
 
+function setCookieHeaders(headers) {
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+
+  const value = headers.get("set-cookie");
+  return value ? value.split(/,(?=\s*[^;,]+=)/) : [];
+}
+
+function createCookieJar() {
+  const cookies = new Map();
+
+  return {
+    apply(headers) {
+      if (cookies.size) {
+        headers.set(
+          "Cookie",
+          Array.from(cookies.entries())
+            .map(([name, value]) => `${name}=${value}`)
+            .join("; "),
+        );
+      }
+    },
+    store(response) {
+      setCookieHeaders(response.headers).forEach((header) => {
+        const [pair] = header.split(";");
+        const separator = pair.indexOf("=");
+
+        if (separator > 0) {
+          cookies.set(pair.slice(0, separator).trim(), pair.slice(separator + 1).trim());
+        }
+      });
+    },
+    header() {
+      return Array.from(cookies.entries())
+        .map(([name, value]) => `${name}=${value}`)
+        .join("; ");
+    },
+  };
+}
+
 async function request(pathname, options = {}) {
   const headers = new Headers(options.headers || {});
 
-  if (options.token) {
-    headers.set("Authorization", `Token ${options.token}`);
+  if (options.cookieJar) {
+    options.cookieJar.apply(headers);
   }
 
   let body = options.body;
@@ -53,6 +94,7 @@ async function request(pathname, options = {}) {
     headers,
     body,
   });
+  options.cookieJar?.store(response);
   const payload = await readResponse(response);
 
   if (!response.ok) {
@@ -67,16 +109,20 @@ async function request(pathname, options = {}) {
 }
 
 async function login(credentials, expectedRole) {
+  const cookieJar = createCookieJar();
   const session = await request("/auth/login/", {
     method: "POST",
+    cookieJar,
     body: credentials,
   });
 
-  assert(session.token, `Login sem token para ${credentials.email}.`);
+  assert(!session.token, `Login ainda expôs token para ${credentials.email}.`);
+  assert(cookieJar.header().includes("cps_auth_token="), `Login sem cookie HttpOnly para ${credentials.email}.`);
   assert(
     session.user?.role === expectedRole,
     `Perfil inesperado para ${credentials.email}: ${session.user?.role}.`,
   );
+  session.cookieJar = cookieJar;
   return session;
 }
 
@@ -86,8 +132,10 @@ async function registerStudent() {
     email: `aluno.teste.${now}@etec.sp.gov.br`,
     password: "2026",
   };
+  const cookieJar = createCookieJar();
   const session = await request("/auth/register/", {
     method: "POST",
+    cookieJar,
     body: {
       first_name: "Aluno",
       last_name: "Cadastro",
@@ -97,7 +145,8 @@ async function registerStudent() {
     },
   });
 
-  assert(session.token, "Cadastro de aluno nao retornou token.");
+  assert(!session.token, "Cadastro ainda expôs token no JSON.");
+  assert(cookieJar.header().includes("cps_auth_token="), "Cadastro nao retornou cookie de sessao.");
   assert(session.user?.role === "student", "Cadastro publico criou perfil diferente de aluno.");
 
   const loggedIn = await login(credentials, "student");
@@ -132,7 +181,7 @@ async function publishEncryptedVideo(teacher, student, course) {
 
   const lesson = await request("/learning/lessons/", {
     method: "POST",
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
     body: form,
   });
 
@@ -145,11 +194,11 @@ async function publishEncryptedVideo(teacher, student, course) {
 
   await request(`/learning/courses/${encodeURIComponent(course.slug)}/enroll/`, {
     method: "POST",
-    token: student.token,
+    cookieJar: student.cookieJar,
   });
 
   const courseDetail = await request(`/learning/courses/${encodeURIComponent(course.slug)}/`, {
-    token: student.token,
+    cookieJar: student.cookieJar,
   });
   const lessons = (courseDetail.modules || []).flatMap((module) => module.lessons || []);
   assert(
@@ -159,16 +208,14 @@ async function publishEncryptedVideo(teacher, student, course) {
 
   const videoUrl = new URL(lesson.video_source_url, API_BASE).toString();
   const videoResponse = await fetch(videoUrl, {
-    headers: { Authorization: `Token ${student.token}` },
+    headers: { Cookie: student.cookieJar.header() },
   });
   assert(videoResponse.ok, `Aluno nao conseguiu acessar o video protegido: ${videoResponse.status}.`);
   const streamedVideo = Buffer.from(await videoResponse.arrayBuffer());
   assert(streamedVideo.length === videoBuffer.length, "Video descriptografado voltou com tamanho inesperado.");
 
-  const browserVideoUrl = new URL(videoUrl);
-  browserVideoUrl.searchParams.set("access_token", student.token);
-  const rangeResponse = await fetch(browserVideoUrl, {
-    headers: { Range: "bytes=0-99" },
+  const rangeResponse = await fetch(videoUrl, {
+    headers: { Cookie: student.cookieJar.header(), Range: "bytes=0-99" },
   });
   assert(rangeResponse.status === 206, `Video protegido nao respondeu HTTP 206 para Range: ${rangeResponse.status}.`);
   assert(
@@ -187,7 +234,7 @@ async function verifySupportFlow(teacher, student, course) {
 
   const ticket = await request("/teaching/support-tickets/", {
     method: "POST",
-    token: student.token,
+    cookieJar: student.cookieJar,
     body: {
       course: course.id,
       subject,
@@ -200,12 +247,12 @@ async function verifySupportFlow(teacher, student, course) {
 
   await request(`/teaching/support-tickets/${ticket.id}/reply/`, {
     method: "POST",
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
     body: { content: replyContent },
   });
 
   const studentTickets = await request("/teaching/support-tickets/", {
-    token: student.token,
+    cookieJar: student.cookieJar,
   });
   const updatedTicket = studentTickets.results.find((item) => Number(item.id) === Number(ticket.id));
 
@@ -225,7 +272,7 @@ async function verifyAssessmentFlow(teacher, student, course) {
   const status = "approved";
   const assessment = await request("/teaching/assessments/", {
     method: "POST",
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
     body: {
       course: course.id,
       student: student.user.id,
@@ -240,7 +287,7 @@ async function verifyAssessmentFlow(teacher, student, course) {
   assert(assessment.feedback === feedback, "Feedback retornado pela API ficou diferente do enviado.");
 
   const studentAssessments = await request("/teaching/assessments/", {
-    token: student.token,
+    cookieJar: student.cookieJar,
   });
   assert(
     studentAssessments.results.some(
@@ -255,7 +302,7 @@ async function verifyAssessmentFlow(teacher, student, course) {
   );
 
   const teacherStudents = await request("/teaching/students/", {
-    token: teacher.token,
+    cookieJar: teacher.cookieJar,
   });
   assert(
     teacherStudents.results.some(
@@ -283,7 +330,7 @@ async function main() {
   const lesson = await publishEncryptedVideo(teacher, student, course);
   await request(`/learning/lessons/${lesson.id}/progress/`, {
     method: "PUT",
-    token: student.token,
+    cookieJar: student.cookieJar,
     body: { watched_seconds: 30, completed: true },
   });
   await verifySupportFlow(teacher, student, course);

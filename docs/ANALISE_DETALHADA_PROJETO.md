@@ -23,7 +23,7 @@ Em termos tecnico-pedagogicos, o projeto representa uma ponte entre prototipo vi
 - **Execucao local atual:** frontend na porta `5520`; backend PHP/MySQL na porta `8020`.
 - **Persistencia local atual:** MySQL no banco `cps_academy`; `php/.env` fica local e ignorado pelo Git.
 - **Execucao recomendada:** Docker Compose com containers `mysql`, `backend` e `frontend`.
-- **Autenticacao:** token da API, salvo no navegador em `localStorage`.
+- **Autenticacao:** sessao por cookie `HttpOnly`/`SameSite`, com token mantido fora do JavaScript.
 - **Acessibilidade:** VLibras, tutorial interativo, textos ARIA, reducao de movimento e cuidados de performance.
 
 ## Registro de revisao externa: seguranca, performance e organizacao
@@ -41,7 +41,7 @@ Um engenheiro de software revisou principalmente o backend e apontou pontos posi
 5. Videos novos passaram a ser criptografados em blocos com `sodium_crypto_secretstream_xchacha20poly1305`, evitando manter o arquivo inteiro em memoria durante a criptografia.
 6. Videos antigos em `CPSENC1` continuam compativeis para nao quebrar dados ja publicados.
 7. A rota `/api/v1/learning/lessons/{id}/video/` passou a descriptografar para arquivo temporario e responder `Accept-Ranges`, `Content-Range` e HTTP 206.
-8. O frontend em `js/pagina3.js` deixou de baixar video protegido inteiro como Blob e passou a deixar o elemento `<video>` fazer o streaming com token de acesso.
+8. O frontend em `js/pagina3.js` deixou de baixar video protegido inteiro como Blob e passou a deixar o elemento `<video>` fazer o streaming com cookie HttpOnly.
 9. `scripts/verify-user-flows.js` passou a testar `Range: bytes=0-99` e exigir HTTP 206.
 10. Relatorios tecnicos foram movidos para `docs/`, deixando apenas `README.md` como documento principal na raiz.
 11. `scripts/security-audit.ps1` foi atualizado para procurar documentos em `docs/` e validar a melhoria de chave/Range.
@@ -49,10 +49,10 @@ Um engenheiro de software revisou principalmente o backend e apontou pontos posi
 ### Riscos que continuam planejados para producao
 
 - Manter Nginx + PHP-FPM na hospedagem e ajustar workers conforme CPU/RAM da VPS.
-- Trocar token em `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite`, ou URL assinada curta para videos.
-- Remover `unsafe-inline` da CSP depois de separar scripts inline.
-- Otimizar consultas SQL com JOIN/GROUP BY onde houver N+1 perceptivel.
-- Criar backup automatizado e varredura de malware para uploads.
+- Configurar HTTPS real para o cookie `Secure` funcionar corretamente.
+- Instalar/configurar scanner de malware (`clamscan` ou equivalente) quando `MALWARE_SCAN_ENABLED=true`.
+- Enviar backups gerados para armazenamento externo fora da VPS.
+- Repetir benchmark no servidor final.
 
 ## Registro de benchmark e stress da API
 
@@ -215,7 +215,7 @@ Foi solicitado que os dados e arquivos dos usuarios, incluindo videos publicados
 
 ### Nota atual
 
-Depois dessas correcoes, a nota tecnica de seguranca do projeto ficou em **85% / 100%** para uso local/TCC. Ainda nao e producao real, porque faltam HTTPS real, cookie `HttpOnly`, backup, monitoramento e varredura de malware em uploads.
+Depois das correcoes finais de seguranca, a auditoria estatica do repositorio ficou em **100% / 100%** nos controles verificados. Ainda assim, producao real depende de HTTPS ativo, segredo real fora do Git, scanner instalado, backup externo e monitoramento.
 
 ### Banco visivel para usuario
 
@@ -615,9 +615,9 @@ Funcoes principais:
 - Professor: `publishLesson`, `listTeacherLessons`, `deleteLesson`.
 - Suporte: `createSupportTicket`, `listSupportTickets`, `replySupportTicket`.
 
-Ponto de atencao:
+Ponto de seguranca atual:
 
-- Exige token de `localStorage`. Se o token expira, remove `apiToken` e `apiUser`.
+- As chamadas autenticadas usam cookie `HttpOnly` enviado com `credentials: "include"`. O arquivo remove tokens antigos que tenham ficado salvos em sessoes locais anteriores.
 
 ### `js/login.js`
 
@@ -1018,13 +1018,12 @@ Repositorio Git do projeto. Deve conter apenas codigo-fonte, configuracoes e doc
 ## Principais lacunas por prioridade
 
 1. Configurar HTTPS obrigatorio antes de producao real.
-2. Trocar `localStorage` por cookie `HttpOnly`, `Secure` e `SameSite` em producao.
-3. Criar rotina de backup e restauracao do MySQL.
-4. Adicionar varredura de malware/virus para uploads de video.
-5. Trocar segredos locais do Docker por segredos reais do provedor em hospedagem.
-6. Consolidar CSS, removendo camadas duplicadas e redefinicoes acumuladas.
-7. Otimizar/remover assets de teclado nao usados.
-8. Criar testes end-to-end cobrindo login, permissoes, suporte, aulas e validacao maliciosa.
+2. Garantir `APP_ENCRYPTION_KEY`, banco e senhas reais como segredos do provedor.
+3. Instalar/configurar scanner de malware quando `MALWARE_SCAN_ENABLED=true`.
+4. Enviar backups para armazenamento externo e testar restauracao.
+5. Consolidar CSS, removendo camadas duplicadas e redefinicoes acumuladas.
+6. Otimizar/remover assets de teclado nao usados.
+7. Criar testes end-to-end cobrindo cliques reais, permissoes, suporte, aulas e validacao maliciosa.
 
 ## Registro de correcao: videoaulas, avaliacao e fluxos reais
 

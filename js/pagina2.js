@@ -90,13 +90,14 @@
     courseCards.forEach((card) => {
       const title = card.querySelector("h3");
       const link = card.querySelector('a[href^="pagina3.html"]');
+      const badge = card.querySelector(".progress");
 
       if (!title) {
         return;
       }
 
       card.dataset.title = title.textContent.trim();
-      setCardProgress(card, 0);
+      setCardProgress(card, badge?.dataset.progress || parseInt(badge?.textContent || "0", 10));
 
       if (link) {
         link.href = `pagina3.html?curso=${getCourseSlug(title.textContent)}`;

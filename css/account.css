@@ -10,6 +10,12 @@
   --account-muted: #835767;
 }
 
+html.account-theme-dark,
+html.account-theme-dark body {
+  background: #080d1b;
+  color-scheme: dark;
+}
+
 .account-widget {
   color: var(--account-text);
   font-family: "Inter", Arial, sans-serif;
