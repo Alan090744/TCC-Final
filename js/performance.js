@@ -7,7 +7,14 @@
   const limitedHardware =
     (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory && navigator.deviceMemory <= 4);
-  const shouldSkipVideo = prefersReducedMotion || saveData || mobileViewport;
+  function shouldSkipVideo() {
+    return (
+      prefersReducedMotion ||
+      root.classList.contains("cps-a11y-reduced-motion") ||
+      saveData ||
+      mobileViewport
+    );
+  }
 
   if (prefersReducedMotion) {
     root.classList.add("prefers-reduced-motion");
@@ -26,7 +33,7 @@
   }
 
   function loadVideo(video) {
-    if (video.dataset.videoReady || !video.dataset.src || shouldSkipVideo) {
+    if (video.dataset.videoReady || !video.dataset.src || shouldSkipVideo()) {
       return;
     }
 
@@ -57,7 +64,7 @@
   }
 
   function playVideo(video) {
-    if (!video || shouldSkipVideo || !video.dataset.videoReady) {
+    if (!video || shouldSkipVideo() || !video.dataset.videoReady) {
       return;
     }
 
@@ -76,7 +83,7 @@
   function controlHeroVideo(heroVideo) {
     const hero = document.querySelector(".hero");
 
-    if (!heroVideo || !hero || shouldSkipVideo) {
+    if (!heroVideo || !hero || shouldSkipVideo()) {
       return;
     }
 

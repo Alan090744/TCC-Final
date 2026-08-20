@@ -10,7 +10,7 @@ Status atual: bom para TCC/local, ainda nao pronto para producao real.
 
 Atualizacao de preparacao: o projeto recebeu `DB_MANAGED=true`, `docker-compose.prod.yml`, `.env.production.example`, limites PHP de upload em `docker/php/uploads.ini`, guia `docs/DEPLOY_HOSTINGER_TCC.md`, chave local fora do Git e streaming de video com HTTP Range.
 
-Atualizacao de benchmark em 2026-08-19: foi criado `scripts/benchmark-api.js` e o relatorio `docs/BENCHMARK_API.md`. Antes da otimizacao, a API nao sustentava 500 usuarios no Docker local. Depois da troca para Nginx + PHP-FPM, OPcache, PDO persistente, consultas otimizadas e video criptografado por blocos, o teste local passou com 500 e 1000 usuarios virtuais, ambos com 100% de sucesso e sem timeouts.
+Atualizacao de benchmark em 2026-08-19/2026-08-20: foi criado `scripts/benchmark-api.js` e o relatorio `docs/BENCHMARK_API.md`. Antes da otimizacao, a API nao sustentava 500 usuarios no Docker local. Depois da troca para Nginx + PHP-FPM, OPcache, PDO persistente, consultas otimizadas e video criptografado por blocos, a estabilidade melhorou bastante. No ajuste de memoria mais recente, o backend passou em 300 usuarios com 100% de sucesso e nao sofreu OOM em 500 usuarios, mas 500 ainda gerou HTTP 502 por saturacao de concorrencia.
 
 Pontos positivos:
 
@@ -110,32 +110,34 @@ Correcao recomendada:
 - Se precisar criar usuario professor inicial, fazer por script administrativo separado.
 - Nunca subir em producao com as senhas demo.
 
-### 4. Upload de video maior que 2 MB
+### 4. Upload de video e memoria do backend
 
-Problema tecnico encontrado no container:
+Problema tecnico original: o PHP vinha com limites padrao muito baixos para upload e memoria, enquanto o app aceitava video maior. Isso poderia quebrar a publicacao de aula antes mesmo de chegar na validacao da aplicacao.
 
-```text
-upload_max_filesize => 2M
-post_max_size => 8M
-memory_limit => 128M
-```
-
-Mas o projeto configura:
+Estado atual do container:
 
 ```text
-MAX_VIDEO_UPLOAD_BYTES=209715200
+upload_max_filesize=160M
+post_max_size=180M
+memory_limit=256M
+MAX_VIDEO_UPLOAD_BYTES=167772160
 ```
 
-Ou seja: o app diz aceitar 200 MB, mas o PHP do container so aceita upload de 2 MB e ainda tem memoria de 128 MB.
+O backend tambem passou a ter memoria explicita no Compose:
 
-Outro problema: `cps_encrypt_file()` usa `file_get_contents()` e carrega o video inteiro na memoria antes de criptografar. Para videos grandes, isso pode quebrar mesmo se `upload_max_filesize` for aumentado.
+```text
+BACKEND_MEMORY_LIMIT=1g
+BACKEND_MEMORY_RESERVATION=384m
+```
 
-Correcao recomendada:
+A criptografia nova de video usa blocos (`CPSENC3`) de 256 KB e responde HTTP Range sem descriptografar o video inteiro em memoria. O caminho antigo com `file_get_contents()` ficou apenas para compatibilidade com arquivos legados.
 
-- Criar `docker/php/uploads.ini` com limites coerentes. **Iniciado no codigo.**
-- Aumentar `upload_max_filesize`, `post_max_size` e `memory_limit`, ou reduzir `MAX_VIDEO_UPLOAD_BYTES`.
-- Melhor caminho: trocar criptografia de video para streaming, evitando carregar o arquivo inteiro em memoria.
-- Para producao real, considerar object storage para videos:
+Correcao recomendada ainda pendente para producao real:
+
+- Manter videos de apresentacao comprimidos em 720p e abaixo de 160 MB.
+- Ajustar `BACKEND_MEMORY_LIMIT` conforme a RAM da VPS.
+- Repetir stress depois de qualquer aumento de `pm.max_children`.
+- Para crescimento real, considerar object storage para videos:
   - Amazon S3
   - Cloudflare R2
   - DigitalOcean Spaces
@@ -183,13 +185,32 @@ Mas `js/vlibras-accessibility.js` injeta:
 https://vlibras.gov.br/app/vlibras-plugin.js
 ```
 
-Isso pode ser bloqueado em ambiente com CSP ativo.
+Isso pode ser bloqueado em ambiente com CSP ativo. Em 20/08/2026 foi confirmado
+que a URL oficial do VLibras responde com redirecionamento HTTP 302 para:
+
+```text
+https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510
+```
+
+Logo, permitir apenas `vlibras.gov.br` nao basta: o navegador tambem precisa
+autorizar `cdn.jsdelivr.net` nas diretivas usadas pelo widget.
 
 Correcao recomendada:
 
-- Adicionar `https://vlibras.gov.br` em `script-src` se o VLibras continuar.
+- Manter `https://vlibras.gov.br`, `https://*.vlibras.gov.br` e
+  `https://cdn.jsdelivr.net` nas diretivas CSP necessarias para o VLibras.
 - Remover gradualmente scripts inline das paginas HTML.
 - Depois trocar `'unsafe-inline'` por nonce/hash.
+
+Correcao aplicada:
+
+- `scripts/secure-static-server.js` passou a permitir `cdn.jsdelivr.net` em
+  `script-src`, `style-src`, `img-src`, `font-src`, `media-src` e
+  `connect-src`.
+- `js/vlibras-accessibility.js` ganhou carregamento reserva direto pelo CDN
+  oficial usado no redirecionamento.
+- `css/accessibility.css` posiciona o botao do VLibras acima do botao de
+  tutorial para evitar sobreposicao.
 
 ### 8. `innerHTML` no frontend
 
@@ -243,13 +264,14 @@ Correcao recomendada:
 
 ### 12. Capacidade em hospedagem real
 
-Problema: o Docker local ja foi otimizado, mas o resultado de capacidade depende da VPS, CPU, RAM, disco, rede, HTTPS e banco final. O teste de 1000 usuarios passou localmente, mas precisa ser repetido no ambiente de hospedagem antes de prometer carga real.
+Problema: o Docker local ja foi otimizado, mas o resultado de capacidade depende da VPS, CPU, RAM, disco, rede, HTTPS e banco final. Depois das correcoes de concorrencia sem fila de upload, 500 usuarios virtuais passaram com 100% de sucesso no stress local. O stress de 1000 usuarios melhorou para 99.9% de sucesso, mas ainda teve latencia p95 alta e 1 timeout em publicacao de aula/video. Portanto, 1000 usuarios deve ser tratado como stress tecnico, nao como promessa confortavel de producao.
 
 Correcao recomendada:
 
 - Manter PHP-FPM + Nginx.
 - Ajustar `pm.max_children` conforme a RAM da VPS.
-- Repetir `npm.cmd run benchmark:api -- --users 1000 --duration 20 --ramp 8` contra o dominio real.
+- Repetir `npm.cmd run stress:flows` contra o dominio real antes da apresentacao.
+- Para apresentacao com plateia grande, subir videos antes do evento e evitar publicacao de video grande durante pico de acesso.
 - Manter headers de seguranca no servidor final.
 
 ### 13. Logs e auditoria

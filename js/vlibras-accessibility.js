@@ -1,6 +1,9 @@
 (function () {
   const VLibrasAppUrl = "https://vlibras.gov.br/app";
-  const VLibrasScriptUrl = `${VLibrasAppUrl}/vlibras-plugin.js`;
+  const VLibrasScriptUrls = [
+    `${VLibrasAppUrl}/vlibras-plugin.js`,
+    "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510",
+  ];
   const TutorialSeenPrefix = "cpsInteractiveTutorialSeenV2:";
   const pageName = window.location.pathname.split("/").pop() || "site.html";
 
@@ -59,10 +62,10 @@
             "Cada card mostra nome, nível, duração e quantidade de alunos. O botão Ver Curso abre a página da aula.",
         },
         {
-          selector: ".curriculum-grid",
+          selector: ".learning .accordion",
           title: "O que você vai aprender",
           text:
-            "Esta seção resume os assuntos estudados em uma grade de cards igual ao catálogo de cursos.",
+            "Esta seção resume os assuntos estudados. O usuário pode abrir cada item para ver mais detalhes.",
         },
         {
           selector: "[vw-access-button]",
@@ -381,24 +384,33 @@
 
     if (attempt < 50) {
       window.setTimeout(() => initVLibras(attempt + 1), 250);
+    } else {
+      document.documentElement.classList.add("vlibras-unavailable");
     }
 
     return false;
   }
 
-  function loadVLibrasScript() {
-    if (document.querySelector(`script[src="${VLibrasScriptUrl}"]`)) {
+  function loadVLibrasScript(scriptIndex = 0) {
+    const scriptUrl = VLibrasScriptUrls[scriptIndex];
+
+    if (!scriptUrl) {
+      document.documentElement.classList.add("vlibras-unavailable");
+      return;
+    }
+
+    if (document.querySelector(`script[src="${scriptUrl}"]`)) {
       initVLibras();
       return;
     }
 
     const script = document.createElement("script");
-    script.src = VLibrasScriptUrl;
+    script.src = scriptUrl;
     script.async = true;
     script.defer = true;
     script.onload = () => initVLibras();
     script.onerror = () => {
-      document.documentElement.classList.add("vlibras-unavailable");
+      loadVLibrasScript(scriptIndex + 1);
     };
     document.head.append(script);
     initVLibras();
@@ -421,6 +433,13 @@
 
   function clamp(value, min, max) {
     return Math.min(Math.max(value, min), max);
+  }
+
+  function shouldReduceMotion() {
+    return (
+      document.documentElement.classList.contains("cps-a11y-reduced-motion") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
   }
 
   function initGuide() {
@@ -599,7 +618,7 @@
         currentTarget.scrollIntoView({
           block: "center",
           inline: "nearest",
-          behavior: "smooth",
+          behavior: shouldReduceMotion() ? "auto" : "smooth",
         });
         schedulePositionUpdate(260);
       } else {

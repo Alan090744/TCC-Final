@@ -977,6 +977,51 @@ body:not(.account-theme-dark) .account-save:hover {
   grid-template-columns: 1fr 1fr;
 }
 
+.accessibility-scale-control {
+  background: #fbfdff;
+  border: 2px solid #d9e5f4;
+  border-radius: 10px;
+  color: #172036;
+  display: grid;
+  gap: 9px;
+  grid-column: 1 / -1;
+  padding: 11px;
+}
+
+.accessibility-scale-control span {
+  align-items: center;
+  display: flex;
+  font-size: 12px;
+  font-weight: 750;
+  gap: 8px;
+}
+
+.accessibility-scale-control i {
+  color: #675de5;
+  font-size: 16px;
+}
+
+.accessibility-scale-control select {
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, #60708b 50%) right 14px center / 7px 7px no-repeat,
+    linear-gradient(135deg, #60708b 50%, transparent 50%) right 9px center / 7px 7px no-repeat,
+    #ffffff;
+  border: 1px solid #cbd8ea;
+  border-radius: 8px;
+  color: #172036;
+  cursor: pointer;
+  font: 700 12px/1.2 Inter, Arial, sans-serif;
+  min-height: 38px;
+  padding: 0 34px 0 11px;
+}
+
+.accessibility-scale-control select:focus {
+  border-color: #675de5;
+  box-shadow: 0 0 0 3px rgba(103, 93, 229, 0.14);
+  outline: none;
+}
+
 .accessibility-option {
   background: #fbfdff;
   border: 2px solid #d9e5f4;
@@ -1033,12 +1078,23 @@ body.account-theme-dark .accessibility-title {
 }
 
 body.account-theme-dark .accessibility-title i,
-body.account-theme-dark .accessibility-option i {
+body.account-theme-dark .accessibility-option i,
+body.account-theme-dark .accessibility-scale-control i {
   color: #a798ff;
 }
 
-body.account-theme-dark .accessibility-option {
+body.account-theme-dark .accessibility-option,
+body.account-theme-dark .accessibility-scale-control {
   background: #172744;
+  border-color: #426796;
+  color: #edf3ff;
+}
+
+body.account-theme-dark .accessibility-scale-control select {
+  background:
+    linear-gradient(45deg, transparent 50%, #c8d4ea 50%) right 14px center / 7px 7px no-repeat,
+    linear-gradient(135deg, #c8d4ea 50%, transparent 50%) right 9px center / 7px 7px no-repeat,
+    #0e1a30;
   border-color: #426796;
   color: #edf3ff;
 }

@@ -134,7 +134,7 @@ Conclusao tecnica: o projeto passou no stress local controlado de 1000 usuarios 
 
 ### Conclusao
 
-O projeto agora sustenta 500 usuarios virtuais com folga no Docker local otimizado e tambem passou no stress de 1000 usuarios virtuais. A latencia de 1000 ainda nao e baixa, entao o resultado deve ser repetido na VPS final antes de prometer desempenho de producao.
+O projeto ja demonstrou uma rodada local forte com 500 e 1000 usuarios virtuais, mas o ajuste posterior de memoria deixou a conclusao mais conservadora: com a configuracao economica atual, 300 usuarios virtuais passaram com 100% de sucesso e 500 usuarios nao estouraram memoria, mas saturaram PHP-FPM/concorrencia. O numero final para apresentacao ou producao deve ser validado novamente na VPS real.
 
 ## Registro de dockerizacao: um comando para frontend, backend e banco
 
@@ -737,11 +737,14 @@ Pontos fortes:
 
 - Cobre site, login, catalogo, aula e professor.
 - Usa destaque visual, dialog, live region, teclado e traducao para VLibras.
+- Carrega o script oficial do VLibras e tem fallback para o CDN `jsdelivr.net`,
+  usado pelo proprio redirecionamento do servico.
 
 Pontos de atencao:
 
 - Muito conteudo textual hardcoded dentro do JS.
-- Depende de script externo `https://vlibras.gov.br/app/vlibras-plugin.js`.
+- Depende de servico externo do VLibras; se `vlibras.gov.br` ou o CDN ficarem
+  indisponiveis, o botao pode marcar o recurso como indisponivel.
 
 ## CSS
 
@@ -1091,6 +1094,81 @@ As funcoes principais do fluxo aluno/professor voltaram a ficar conectadas ao ba
 - Avaliar aluno com nota e feedback persistidos no MySQL.
 
 O ponto pendente para evolucao futura e transformar `scripts/verify-user-flows.js` em um teste de navegador completo com cliques reais na interface. O teste atual ja valida as rotas, permissoes e persistencia de dados no backend.
+
+## Registro de correcao: stress, upload sincronico e concorrencia
+
+### Problema identificado
+
+O stress massivo mostrou que o backend degradava quando muitos alunos navegavam/assistiam videos ao mesmo tempo em que o professor publicava aula. Antes da correcao, o fluxo completo com 1000 usuarios virtuais teve apenas 31.1% de sucesso, muitos timeouts, erros `ECONNREFUSED` e falha na publicacao de aula/video.
+
+### Restricao decidida
+
+Nao foi criada fila de upload. A publicacao continua sincronica: o professor envia o video e recebe a aula publicada na propria requisicao depois de validacao, criptografia e gravacao no MySQL.
+
+### Causa tecnica
+
+A criacao de aula usava `FOR UPDATE` no curso e no modulo. Isso era seguro para evitar conflito de posicao, mas em carga alta aumentava a fila de transacoes. Alem disso, algumas escritas concorrentes nao tinham retry para deadlock/lock wait temporario. O Nginx tambem podia bufferizar respostas de video, adicionando custo extra em streaming.
+
+### O que foi feito
+
+1. `php/app.php` recebeu helpers de retry para erros transientes de banco.
+2. A criacao de modulo passou a usar lock curto por curso/topico com `GET_LOCK`.
+3. A insercao de aula passou a tentar novamente quando existe conflito temporario de posicao.
+4. Suporte, resposta de suporte, avaliacao e progresso passaram a usar retry controlado.
+5. O progresso do aluno passou a localizar matricula por JOIN em uma consulta.
+6. O streaming de video passou a enviar `X-Accel-Buffering: no`.
+7. `docker/php/nginx.conf` desativou `fastcgi_buffering` para evitar buffering de video em arquivo temporario.
+8. `docker/php/php-fpm.conf` passou a iniciar mais workers aquecidos.
+9. `docker-compose.yml` passou a configurar `innodb-lock-wait-timeout=10` no MySQL e variaveis de retry no backend.
+10. `php/.env.example` recebeu as variaveis `DB_RETRY_ATTEMPTS`, `DB_RETRY_BASE_USLEEP` e `DB_NAMED_LOCK_TIMEOUT_SECONDS`.
+
+### Validacoes depois da correcao
+
+Foram executados:
+
+```powershell
+docker compose up --build -d
+docker compose exec -T backend php -l /app/php/app.php
+docker compose exec -T backend php -l /app/php/public/index.php
+npm.cmd run verify:flows
+npm.cmd run stress:flows -- --users 500 --duration 12 --ramp 10 --timeout 30000 --think 250 --publish-limit 3 --support-limit 90 --reply-limit 90 --assessment-limit 45 --progress-limit 150 --seed-tickets 30
+npm.cmd run stress:flows -- --users 1000 --duration 10 --ramp 10 --timeout 30000 --think 250 --publish-limit 3 --support-limit 90 --reply-limit 90 --assessment-limit 45 --progress-limit 150 --seed-tickets 30
+```
+
+Resultados:
+
+- 500 usuarios virtuais: 1320 requests, 100% de sucesso, 0 falhas, p95 de 13860 ms e 3/3 aulas publicadas.
+- 1000 usuarios virtuais: 1846 requests, 99.9% de sucesso, 1 timeout, p95 de 22738 ms e 2/3 aulas publicadas.
+
+### Resultado
+
+A correcao melhorou muito a estabilidade sem mudar o modelo de publicacao do professor. O sistema agora sustenta melhor 500 usuarios virtuais no Docker local. Para 1000 usuarios virtuais, a taxa de sucesso ficou alta, mas a latencia ainda e grande e o PHP-FPM ainda atinge `pm.max_children`; portanto, 1000 usuarios deve ser tratado como stress tecnico, nao como promessa confortavel de producao.
+
+## Registro de ajuste: memoria do backend
+
+### Problema identificado
+
+Depois dos testes de stress, parecia tentador aumentar apenas `pm.max_children` para aceitar mais requisicoes simultaneas. Foi testado subir o PHP-FPM de 192 para 224 workers, mas o resultado piorou: em 1000 usuarios virtuais a taxa de sucesso caiu para 30.9%. O container nao foi encerrado por falta de memoria (`OOMKilled=false`) e usou cerca de 385 MiB de um limite de 2 GiB.
+
+### Causa tecnica
+
+O gargalo nao era memoria bruta do container. O problema era excesso de concorrencia chegando ao PHP/MySQL ao mesmo tempo. Aumentar workers sem aumentar CPU, banco e rede pode piorar fila, locks e timeouts.
+
+### O que foi feito
+
+1. O backend ganhou limite explicito no Docker: `BACKEND_MEMORY_LIMIT=1g`.
+2. O backend ganhou reserva de memoria: `BACKEND_MEMORY_RESERVATION=384m`.
+3. Foi definido `pids_limit=384` para manter margem para Nginx, PHP-FPM e processos auxiliares.
+4. O PHP ficou com `memory_limit=256M`, evitando que uma requisicao isolada consuma memoria demais.
+5. O upload continuou limitado a `160M`, alinhado com `MAX_VIDEO_UPLOAD_BYTES=167772160`.
+6. O PHP-FPM voltou para o perfil mais estavel: `pm.max_children=192`.
+7. Videos novos em `CPSENC3` passaram a usar blocos de 256 KB em vez de 1 MB, reduzindo memoria temporaria por streaming/range.
+8. O streaming limpa buffers antes de enviar video e interrompe trabalho se a conexao do player cair.
+9. Migracoes de usuarios, conteudos e videos antigos passaram a processar dados em lotes (`DB_BATCH_SIZE=200`) em vez de carregar tabelas inteiras.
+
+### Resultado
+
+O backend agora tem memoria previsivel no Docker sem abrir concorrencia demais. Com 300 usuarios virtuais, o fluxo completo passou com 100% de sucesso e o backend usou cerca de 228.9 MiB de 1 GiB. Com 500 usuarios virtuais, o backend usou cerca de 292.2 MiB de 1 GiB e nao sofreu OOM kill, mas gerou HTTP 502 por saturacao do PHP-FPM. Portanto, para VPS maior, o ajuste correto nao e apenas aumentar memoria: e repetir stress medindo CPU, RAM, conexoes MySQL, locks e latencia.
 
 ## Conclusao
 

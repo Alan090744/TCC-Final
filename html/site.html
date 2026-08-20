@@ -336,7 +336,19 @@
           </div>
         </div>
       </section>
-      <section class="section learning curriculum-section" id="sobre">
+      <section class="section learning" id="sobre">
+        <div class="learning-media" aria-hidden="true">
+          <video
+            class="learning-video"
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster="../videos/lua-1-poster.jpg"
+            data-src="../videos/lua-1-web.mp4"
+          >
+          </video>
+        </div>
         <div class="section-heading compact">
           <h2>O que você vai aprender</h2>
           <p>
@@ -344,10 +356,13 @@
             para o mercado.
           </p>
         </div>
-        <div class="curriculum-grid" aria-label="Grade curricular">
-          <article class="curriculum-card">
-            <span>01</span>
-            <h3>HTML5 Semântico</h3>
+        <div class="accordion">
+          <details open>
+            <summary>
+              <span>01</span>
+              <strong>HTML5 Semântico</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>Estrutura de páginas</li>
               <li>Tags semânticas</li>
@@ -355,52 +370,67 @@
               <li>Acessibilidade (a11y)</li>
               <li>SEO básico</li>
             </ul>
-          </article>
-          <article class="curriculum-card">
-            <span>02</span>
-            <h3>CSS3 &amp; Responsividade</h3>
+          </details>
+          <details>
+            <summary>
+              <span>02</span>
+              <strong>CSS3 &amp; Responsividade</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>Flexbox e Grid Layout</li>
               <li>Media queries</li>
               <li>Animações e transições</li>
             </ul>
-          </article>
-          <article class="curriculum-card">
-            <span>03</span>
-            <h3>JavaScript Moderno</h3>
+          </details>
+          <details>
+            <summary>
+              <span>03</span>
+              <strong>JavaScript Moderno</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>ES6+</li>
               <li>DOM manipulation</li>
               <li>Fetch API e Promises</li>
             </ul>
-          </article>
-          <article class="curriculum-card">
-            <span>04</span>
-            <h3>Frameworks Front-end</h3>
+          </details>
+          <details>
+            <summary>
+              <span>04</span>
+              <strong>Frameworks Front-end</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>React com Hooks</li>
               <li>TypeScript</li>
               <li>Componentização</li>
             </ul>
-          </article>
-          <article class="curriculum-card">
-            <span>05</span>
-            <h3>Back-end &amp; APIs</h3>
+          </details>
+          <details>
+            <summary>
+              <span>05</span>
+              <strong>Back-end &amp; APIs</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>Node.js e Express</li>
               <li>REST e GraphQL</li>
               <li>Deploy e CI/CD</li>
             </ul>
-          </article>
-          <article class="curriculum-card">
-            <span>06</span>
-            <h3>UI/UX Design</h3>
+          </details>
+          <details>
+            <summary>
+              <span>06</span>
+              <strong>UI/UX Design</strong>
+              <i class="fa-solid fa-chevron-down"></i>
+            </summary>
             <ul>
               <li>Design Thinking</li>
               <li>Wireframes e protótipos</li>
               <li>Design systems</li>
             </ul>
-          </article>
+          </details>
         </div>
       </section>
     </main>

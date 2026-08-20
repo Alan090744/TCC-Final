@@ -65,18 +65,11 @@
   z-index: 100009;
 }
 
-[vw].enabled,
-[vw].enabled * {
-  box-sizing: border-box;
-}
-
 [vw].enabled {
   z-index: 100020 !important;
 }
 
 [vw-access-button] {
-  display: block !important;
-  opacity: 1 !important;
   z-index: 100021 !important;
 }
 
@@ -282,70 +275,297 @@ body.account-theme-dark .accessibility-guide-close {
   }
 }
 
-html.cps-a11y-readable-font body,
-html.cps-a11y-readable-font button,
-html.cps-a11y-readable-font input,
-html.cps-a11y-readable-font textarea,
-html.cps-a11y-readable-font select {
-  font-family: Arial, Verdana, sans-serif !important;
+html.cps-a11y-readable-font :where(
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  a,
+  span,
+  strong,
+  small,
+  li,
+  label,
+  summary,
+  button,
+  input,
+  textarea,
+  select,
+  th,
+  td
+) {
+  font-family: Arial, Helvetica, sans-serif !important;
+  font-style: normal !important;
+  letter-spacing: normal !important;
+  text-shadow: none !important;
+  text-transform: none !important;
 }
 
-html.cps-a11y-large-text body {
-  font-size: 112.5%;
+html.cps-a11y-readable-font :where(.fa-solid, .fa-regular) {
+  font-family: "Font Awesome 6 Free" !important;
 }
 
-html.cps-a11y-large-text p,
-html.cps-a11y-large-text li,
-html.cps-a11y-large-text label,
-html.cps-a11y-large-text input,
-html.cps-a11y-large-text textarea,
-html.cps-a11y-large-text select,
-html.cps-a11y-large-text button {
-  font-size: max(1em, 14px);
+html.cps-a11y-readable-font .fa-brands {
+  font-family: "Font Awesome 6 Brands" !important;
+}
+
+html.cps-a11y-readable-font .fa-regular {
+  font-weight: 400 !important;
+}
+
+html.cps-a11y-readable-font .fa-solid {
+  font-weight: 900 !important;
+}
+
+html.cps-a11y-text-scaled body {
+  line-height: 1.55;
+}
+
+html.cps-a11y-text-scaled :where(
+  p,
+  li,
+  label,
+  summary,
+  input,
+  textarea,
+  select,
+  button,
+  small
+) {
+  line-height: 1.55 !important;
+}
+
+html.cps-a11y-high-contrast :where(*, *::before, *::after) {
+  text-shadow: none !important;
 }
 
 html.cps-a11y-high-contrast body:not(.account-theme-dark) {
+  background: #ffffff !important;
   color: #07111f !important;
 }
 
 html.cps-a11y-high-contrast body.account-theme-dark {
+  background: #000000 !important;
   color: #ffffff !important;
 }
 
-html.cps-a11y-high-contrast a,
-html.cps-a11y-high-contrast button,
-html.cps-a11y-high-contrast input,
-html.cps-a11y-high-contrast textarea,
-html.cps-a11y-high-contrast select {
-  outline-color: #ffbf00 !important;
-}
-
-html.cps-a11y-high-contrast .course-card,
-html.cps-a11y-high-contrast .curriculum-card,
-html.cps-a11y-high-contrast .lesson-card,
-html.cps-a11y-high-contrast .student-card,
-html.cps-a11y-high-contrast .support-card,
-html.cps-a11y-high-contrast .account-panel,
-html.cps-a11y-high-contrast .accessibility-guide {
+html.cps-a11y-high-contrast body:not(.account-theme-dark) :where(
+  .hero,
+  main,
+  .section,
+  .page-hero,
+  .course-hero,
+  .login-shell,
+  .login-panel,
+  .courses-preview,
+  .learning,
+  .course-card,
+  details,
+  .path-card,
+  .timeline,
+  .tabs,
+  .player,
+  .sidebar,
+  .teacher-tabs,
+  .lesson-publisher,
+  .caption-editor,
+  .evaluation-form,
+  .lesson-card,
+  .student-card,
+  .student-table-wrap,
+  .support-card,
+  .support-intro,
+  .tags span,
+  .status,
+  .evaluation-status,
+  .meta span,
+  .progress,
+  .progress-track,
+  .lesson-video-rate,
+  .avatar,
+  .grade-box,
+  .progress-box,
+  .accessibility-scale-control,
+  .account-panel,
+  .accessibility-guide,
+  .footer
+) {
+  background: #ffffff !important;
+  background-image: none !important;
   border-color: #07111f !important;
   box-shadow: none !important;
+  color: #07111f !important;
 }
 
-html.cps-a11y-high-contrast body.account-theme-dark .course-card,
-html.cps-a11y-high-contrast body.account-theme-dark .curriculum-card,
-html.cps-a11y-high-contrast body.account-theme-dark .lesson-card,
-html.cps-a11y-high-contrast body.account-theme-dark .student-card,
-html.cps-a11y-high-contrast body.account-theme-dark .support-card,
-html.cps-a11y-high-contrast body.account-theme-dark .account-panel,
-html.cps-a11y-high-contrast body.account-theme-dark .accessibility-guide {
+html.cps-a11y-high-contrast body.account-theme-dark :where(
+  .hero,
+  main,
+  .section,
+  .page-hero,
+  .course-hero,
+  .login-shell,
+  .login-panel,
+  .courses-preview,
+  .learning,
+  .course-card,
+  details,
+  .path-card,
+  .timeline,
+  .tabs,
+  .player,
+  .sidebar,
+  .teacher-tabs,
+  .lesson-publisher,
+  .caption-editor,
+  .evaluation-form,
+  .lesson-card,
+  .student-card,
+  .student-table-wrap,
+  .support-card,
+  .support-intro,
+  .tags span,
+  .status,
+  .evaluation-status,
+  .meta span,
+  .progress,
+  .progress-track,
+  .lesson-video-rate,
+  .avatar,
+  .grade-box,
+  .progress-box,
+  .accessibility-scale-control,
+  .account-panel,
+  .accessibility-guide,
+  .footer
+) {
+  background: #000000 !important;
+  background-image: none !important;
   border-color: #ffd15c !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+html.cps-a11y-high-contrast body:not(.account-theme-dark) :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  label,
+  span,
+  strong,
+  small,
+  summary,
+  th,
+  td
+) {
+  color: #07111f !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark :where(
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  label,
+  span,
+  strong,
+  small,
+  summary,
+  th,
+  td
+) {
+  color: #ffffff !important;
+}
+
+html.cps-a11y-high-contrast body:not(.account-theme-dark) :where(a) {
+  color: #0036b8 !important;
+  text-decoration: underline !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark :where(a) {
+  color: #ffd15c !important;
+  text-decoration: underline !important;
+}
+
+html.cps-a11y-high-contrast body:not(.account-theme-dark) :where(
+  button,
+  .btn,
+  .start,
+  .course-card a,
+  .publish-button,
+  .call-button,
+  .answer-form button,
+  .account-save,
+  .photo-primary
+) {
+  background: #07111f !important;
+  background-image: none !important;
+  border-color: #07111f !important;
+  color: #ffffff !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark :where(
+  button,
+  .btn,
+  .start,
+  .course-card a,
+  .publish-button,
+  .call-button,
+  .answer-form button,
+  .account-save,
+  .photo-primary
+) {
+  background: #ffd15c !important;
+  background-image: none !important;
+  border-color: #ffd15c !important;
+  color: #000000 !important;
+}
+
+html.cps-a11y-high-contrast :where(input, textarea, select) {
+  border-width: 2px !important;
+}
+
+html.cps-a11y-high-contrast body:not(.account-theme-dark) :where(input, textarea, select) {
+  background: #ffffff !important;
+  border-color: #07111f !important;
+  color: #07111f !important;
+}
+
+html.cps-a11y-high-contrast body.account-theme-dark :where(input, textarea, select) {
+  background: #000000 !important;
+  border-color: #ffd15c !important;
+  color: #ffffff !important;
+}
+
+html.cps-a11y-high-contrast :where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 3px solid #ffbf00 !important;
+  outline-offset: 3px !important;
+}
+
+html.cps-a11y-high-contrast :where(.hero-media, .learning-media) {
+  opacity: 0.18 !important;
+}
+
+html.cps-a11y-reduced-motion {
+  scroll-behavior: auto !important;
 }
 
 html.cps-a11y-reduced-motion *,
 html.cps-a11y-reduced-motion *::before,
 html.cps-a11y-reduced-motion *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
+  animation: none !important;
   scroll-behavior: auto !important;
-  transition-duration: 0.01ms !important;
+  transition: none !important;
+}
+
+html.cps-a11y-reduced-motion ::view-transition-group(root),
+html.cps-a11y-reduced-motion ::view-transition-old(root),
+html.cps-a11y-reduced-motion ::view-transition-new(root) {
+  animation: none !important;
 }

@@ -9,8 +9,12 @@ const CPS_VIDEO_MAGIC = 'CPSENC1';
 const CPS_VIDEO_STREAM_MAGIC = 'CPSENC2';
 const CPS_VIDEO_CHUNK_MAGIC = 'CPSENC3';
 const CPS_VIDEO_STREAM_CHUNK_BYTES = 1048576;
-const CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES = 1048576;
+const CPS_VIDEO_RANDOM_ACCESS_CHUNK_BYTES = 262144;
 const CPS_LOCAL_KEY_FILENAME = 'app-local.key';
+
+class CpsServiceBusyException extends RuntimeException
+{
+}
 
 function cps_load_env(): array
 {
@@ -269,6 +273,67 @@ function cps_internal_error(Throwable $error): void
 {
     error_log('[CPS Academy] ' . $error::class . ': ' . $error->getMessage());
     cps_error('Erro interno do servidor. Tente novamente mais tarde.', 500);
+}
+
+function cps_transient_db_error(Throwable $error, bool $includeDuplicateKey = false): bool
+{
+    if (!$error instanceof PDOException) {
+        return false;
+    }
+
+    $sqlState = (string)$error->getCode();
+    $driverCode = (int)($error->errorInfo[1] ?? 0);
+
+    if (in_array($sqlState, ['40001', '41000'], true) || in_array($driverCode, [1205, 1213], true)) {
+        return true;
+    }
+
+    return $includeDuplicateKey && $driverCode === 1062;
+}
+
+function cps_retry_delay(int $attempt): void
+{
+    $baseUsleep = max(1000, (int)cps_env('DB_RETRY_BASE_USLEEP', '50000'));
+    $jitter = random_int(0, $baseUsleep);
+    usleep(($baseUsleep * $attempt) + $jitter);
+}
+
+function cps_retry_db(callable $operation, int $attempts = 3, bool $includeDuplicateKey = false): mixed
+{
+    $attempts = max(1, $attempts);
+
+    for ($attempt = 1; $attempt <= $attempts; $attempt += 1) {
+        try {
+            return $operation();
+        } catch (Throwable $error) {
+            if ($attempt >= $attempts || !cps_transient_db_error($error, $includeDuplicateKey)) {
+                throw $error;
+            }
+
+            cps_retry_delay($attempt);
+        }
+    }
+
+    throw new RuntimeException('Operacao de banco nao concluida.');
+}
+
+function cps_transaction(PDO $pdo, callable $operation, int $attempts = 3, bool $includeDuplicateKey = false): mixed
+{
+    return cps_retry_db(function () use ($pdo, $operation) {
+        $pdo->beginTransaction();
+
+        try {
+            $result = $operation();
+            $pdo->commit();
+            return $result;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            throw $error;
+        }
+    }, $attempts, $includeDuplicateKey);
 }
 
 function cps_crypto_key(): string
@@ -1180,9 +1245,7 @@ function cps_migrate_schema(PDO $pdo): void
 
 function cps_encrypt_existing_users(PDO $pdo): void
 {
-    $users = cps_fetch_all($pdo, 'SELECT id, email, email_lookup, email_cipher, first_name, last_name, avatar_url FROM users');
-
-    foreach ($users as $user) {
+    cps_each_by_id($pdo, 'id, email, email_lookup, email_cipher, first_name, last_name, avatar_url', 'users', '', [], function (array $user) use ($pdo) {
         $email = cps_decrypt_string($user['email_cipher'] ?? '');
 
         if ($email === '' && !str_ends_with((string)$user['email'], '@encrypted.local')) {
@@ -1190,7 +1253,7 @@ function cps_encrypt_existing_users(PDO $pdo): void
         }
 
         if ($email === '') {
-            continue;
+            return;
         }
 
         $emailData = cps_email_storage($email);
@@ -1204,12 +1267,12 @@ function cps_encrypt_existing_users(PDO $pdo): void
                 cps_encrypt_string($user['avatar_url'] ?? ''),
                 $user['id'],
             ]);
-    }
+    });
 }
 
 function cps_encrypt_existing_content(PDO $pdo): void
 {
-    foreach (cps_fetch_all($pdo, 'SELECT id, description, caption_pt_text, caption_en_text, caption_es_text FROM lessons') as $lesson) {
+    cps_each_by_id($pdo, 'id, description, caption_pt_text, caption_en_text, caption_es_text', 'lessons', '', [], function (array $lesson) use ($pdo) {
         $pdo->prepare('UPDATE lessons SET description = ?, caption_pt_text = ?, caption_en_text = ?, caption_es_text = ? WHERE id = ?')
             ->execute([
                 cps_encrypt_string($lesson['description'] ?? ''),
@@ -1218,22 +1281,22 @@ function cps_encrypt_existing_content(PDO $pdo): void
                 cps_encrypt_string($lesson['caption_es_text'] ?? ''),
                 $lesson['id'],
             ]);
-    }
+    });
 
-    foreach (cps_fetch_all($pdo, 'SELECT id, feedback FROM assessments') as $assessment) {
+    cps_each_by_id($pdo, 'id, feedback', 'assessments', '', [], function (array $assessment) use ($pdo) {
         $pdo->prepare('UPDATE assessments SET feedback = ? WHERE id = ?')
             ->execute([cps_encrypt_string($assessment['feedback'] ?? ''), $assessment['id']]);
-    }
+    });
 
-    foreach (cps_fetch_all($pdo, 'SELECT id, subject FROM support_tickets') as $ticket) {
+    cps_each_by_id($pdo, 'id, subject', 'support_tickets', '', [], function (array $ticket) use ($pdo) {
         $pdo->prepare('UPDATE support_tickets SET subject = ? WHERE id = ?')
             ->execute([cps_encrypt_string($ticket['subject'] ?? ''), $ticket['id']]);
-    }
+    });
 
-    foreach (cps_fetch_all($pdo, 'SELECT id, content FROM support_messages') as $message) {
+    cps_each_by_id($pdo, 'id, content', 'support_messages', '', [], function (array $message) use ($pdo) {
         $pdo->prepare('UPDATE support_messages SET content = ? WHERE id = ?')
             ->execute([cps_encrypt_string($message['content'] ?? ''), $message['id']]);
-    }
+    });
 }
 
 function cps_seed_demo_data(PDO $pdo): void
@@ -1327,6 +1390,27 @@ function cps_fetch_all(PDO $pdo, string $sql, array $params = []): array
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+function cps_each_by_id(PDO $pdo, string $columns, string $table, string $where, array $params, callable $callback): void
+{
+    $batchSize = max(50, min(1000, (int)cps_env('DB_BATCH_SIZE', '200')));
+    $lastId = 0;
+    $where = trim($where);
+    $whereSql = $where === '' ? 'id > ?' : '(' . $where . ') AND id > ?';
+
+    do {
+        $rows = cps_fetch_all(
+            $pdo,
+            "SELECT {$columns} FROM {$table} WHERE {$whereSql} ORDER BY id LIMIT {$batchSize}",
+            array_merge($params, [$lastId])
+        );
+
+        foreach ($rows as $row) {
+            $lastId = (int)$row['id'];
+            $callback($row);
+        }
+    } while (count($rows) === $batchSize);
 }
 
 function cps_run_api(): void
@@ -1683,11 +1767,14 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
             }
         }
 
-        $pdo->beginTransaction();
-        $pdo->prepare('INSERT INTO support_tickets (student_id, course_id, subject) VALUES (?, ?, ?)')->execute([$auth['user']['id'], $courseId ?: null, cps_encrypt_string($subject)]);
-        $ticketId = (int)$pdo->lastInsertId();
-        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$ticketId, $auth['user']['id'], cps_encrypt_string($content)]);
-        $pdo->commit();
+        $ticketId = (int)cps_transaction($pdo, function () use ($pdo, $auth, $courseId, $subject, $content) {
+            $pdo->prepare('INSERT INTO support_tickets (student_id, course_id, subject) VALUES (?, ?, ?)')
+                ->execute([$auth['user']['id'], $courseId ?: null, cps_encrypt_string($subject)]);
+            $ticketId = (int)$pdo->lastInsertId();
+            $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')
+                ->execute([$ticketId, $auth['user']['id'], cps_encrypt_string($content)]);
+            return $ticketId;
+        });
         cps_send_json(cps_support_ticket($pdo, $ticketId), 201);
     }
 
@@ -1708,17 +1795,19 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
             cps_error('Voce nao tem acesso a este chamado.', 403);
         }
 
-        $pdo->beginTransaction();
+        $messageId = (int)cps_transaction($pdo, function () use ($pdo, $auth, $id, $content) {
+            if ($auth['user']['role'] === 'teacher') {
+                $pdo->prepare("UPDATE support_tickets SET assigned_to_id = ?, status = 'answered' WHERE id = ?")
+                    ->execute([$auth['user']['id'], $id]);
+            } else {
+                $pdo->prepare("UPDATE support_tickets SET status = 'open' WHERE id = ?")
+                    ->execute([$id]);
+            }
 
-        if ($auth['user']['role'] === 'teacher') {
-            $pdo->prepare("UPDATE support_tickets SET assigned_to_id = ?, status = 'answered' WHERE id = ?")->execute([$auth['user']['id'], $id]);
-        } else {
-            $pdo->prepare("UPDATE support_tickets SET status = 'open' WHERE id = ?")->execute([$id]);
-        }
-
-        $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')->execute([$id, $auth['user']['id'], cps_encrypt_string($content)]);
-        $messageId = (int)$pdo->lastInsertId();
-        $pdo->commit();
+            $pdo->prepare('INSERT INTO support_messages (ticket_id, author_id, content) VALUES (?, ?, ?)')
+                ->execute([$id, $auth['user']['id'], cps_encrypt_string($content)]);
+            return (int)$pdo->lastInsertId();
+        });
         cps_send_json(cps_support_message($pdo, $messageId), 201);
     }
 
@@ -1789,16 +1878,19 @@ function cps_assessment_routes(PDO $pdo, string $method): void
             cps_error('Informe uma nota entre 0 e 10.');
         }
         $status = cps_clean_assessment_status($payload['status'] ?? '', $score);
-        $pdo->prepare('INSERT INTO assessments (course_id, student_id, teacher_id, score, status, feedback) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE teacher_id = VALUES(teacher_id), score = VALUES(score), status = VALUES(status), feedback = VALUES(feedback)')
-            ->execute([
-                $courseId,
-                $studentId,
-                $teacher['user']['id'],
-                $score,
-                $status,
-                cps_encrypt_string(cps_clean_text($payload['feedback'] ?? '', 'o feedback da avaliacao', 1200, false, true)),
-            ]);
-        $assessment = cps_fetch_one($pdo, 'SELECT * FROM assessments WHERE course_id = ? AND student_id = ?', [$courseId, $studentId]);
+        $feedback = cps_encrypt_string(cps_clean_text($payload['feedback'] ?? '', 'o feedback da avaliacao', 1200, false, true));
+        $assessment = cps_retry_db(function () use ($pdo, $courseId, $studentId, $teacher, $score, $status, $feedback) {
+            $pdo->prepare('INSERT INTO assessments (course_id, student_id, teacher_id, score, status, feedback) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE teacher_id = VALUES(teacher_id), score = VALUES(score), status = VALUES(status), feedback = VALUES(feedback)')
+                ->execute([
+                    $courseId,
+                    $studentId,
+                    $teacher['user']['id'],
+                    $score,
+                    $status,
+                    $feedback,
+                ]);
+            return cps_fetch_one($pdo, 'SELECT * FROM assessments WHERE course_id = ? AND student_id = ?', [$courseId, $studentId]);
+        });
 
         if (!$assessment) {
             cps_error('A avaliacao foi gravada, mas nao pode ser carregada.', 500);
@@ -2344,8 +2436,18 @@ function cps_video_range(int $size): array
     return [$start, $end, $status];
 }
 
+function cps_prepare_stream_response(): void
+{
+    while (ob_get_level() > 0) {
+        if (!@ob_end_clean()) {
+            break;
+        }
+    }
+}
+
 function cps_send_video_headers(string $mime, int $size, int $start, int $end, int $status): void
 {
+    cps_prepare_stream_response();
     $length = $end - $start + 1;
     http_response_code($status);
     header('Content-Type: ' . $mime);
@@ -2353,6 +2455,7 @@ function cps_send_video_headers(string $mime, int $size, int $start, int $end, i
     header('Content-Length: ' . $length);
     header('Cache-Control: private, no-store');
     header('X-Content-Type-Options: nosniff');
+    header('X-Accel-Buffering: no');
 
     if ($status === 206) {
         header("Content-Range: bytes {$start}-{$end}/{$size}");
@@ -2392,6 +2495,10 @@ function cps_stream_file_response(string $path, string $mime): void
 
         echo $chunk;
         $remaining -= strlen($chunk);
+
+        if (connection_status() !== CONNECTION_NORMAL) {
+            break;
+        }
     }
 
     fclose($handle);
@@ -2435,6 +2542,12 @@ function cps_stream_chunked_video_response($input, array $metadata, string $mime
         $sliceStart = max(0, $start - $plainChunkStart);
         $sliceEnd = min($plainLength - 1, $end - $plainChunkStart);
         echo substr($plain, $sliceStart, $sliceEnd - $sliceStart + 1);
+
+        unset($cipher, $plain);
+
+        if (connection_status() !== CONNECTION_NORMAL) {
+            break;
+        }
     }
 
     fclose($input);
@@ -2449,6 +2562,101 @@ function cps_send_range_not_satisfiable(int $size): void
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Intervalo de video invalido.';
     exit;
+}
+
+function cps_mysql_lock_name(string $scope, array $parts): string
+{
+    return substr('cps_' . $scope . '_' . hash('sha256', implode('|', array_map('strval', $parts))), 0, 64);
+}
+
+function cps_with_mysql_lock(PDO $pdo, string $name, int $timeoutSeconds, callable $operation): mixed
+{
+    $row = cps_fetch_one($pdo, 'SELECT GET_LOCK(?, ?) locked', [$name, max(1, $timeoutSeconds)]);
+
+    if ((int)($row['locked'] ?? 0) !== 1) {
+        throw new CpsServiceBusyException('Recurso temporariamente ocupado.');
+    }
+
+    try {
+        return $operation();
+    } finally {
+        cps_fetch_one($pdo, 'SELECT RELEASE_LOCK(?) released', [$name]);
+    }
+}
+
+function cps_course_module_by_topic(PDO $pdo, int $courseId, string $topic): ?array
+{
+    return cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE course_id = ? AND title = ? ORDER BY id LIMIT 1', [$courseId, $topic]);
+}
+
+function cps_find_or_create_course_module(PDO $pdo, int $courseId, string $topic): array
+{
+    $module = cps_course_module_by_topic($pdo, $courseId, $topic);
+
+    if ($module) {
+        return $module;
+    }
+
+    $attempts = max(2, (int)cps_env('DB_RETRY_ATTEMPTS', '4'));
+    $lockName = cps_mysql_lock_name('course_module', [$courseId, $topic]);
+    $lockTimeout = max(1, (int)cps_env('DB_NAMED_LOCK_TIMEOUT_SECONDS', '5'));
+
+    return cps_with_mysql_lock($pdo, $lockName, $lockTimeout, function () use ($pdo, $courseId, $topic, $attempts) {
+        return cps_retry_db(function () use ($pdo, $courseId, $topic) {
+            $module = cps_course_module_by_topic($pdo, $courseId, $topic);
+
+            if ($module) {
+                return $module;
+            }
+
+            $modulePosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM course_modules WHERE course_id = ?', [$courseId])['next_position'];
+            $pdo->prepare('INSERT INTO course_modules (course_id, title, position) VALUES (?, ?, ?)')
+                ->execute([$courseId, $topic, $modulePosition]);
+
+            $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE id = ?', [$pdo->lastInsertId()]);
+
+            if (!$module) {
+                throw new RuntimeException('Modulo criado, mas nao pode ser carregado.');
+            }
+
+            return $module;
+        }, $attempts, true);
+    });
+}
+
+function cps_insert_lesson_record(PDO $pdo, int $courseId, int $moduleId, int $teacherId, array $lessonData): int
+{
+    $attempts = max(2, (int)cps_env('DB_RETRY_ATTEMPTS', '4'));
+
+    return (int)cps_transaction($pdo, function () use ($pdo, $courseId, $moduleId, $teacherId, $lessonData) {
+        $module = cps_fetch_one(
+            $pdo,
+            'SELECT m.id FROM course_modules m JOIN courses c ON c.id = m.course_id WHERE m.id = ? AND m.course_id = ? AND c.instructor_id = ?',
+            [$moduleId, $courseId, $teacherId]
+        );
+
+        if (!$module) {
+            throw new RuntimeException('Modulo nao encontrado para este professor.');
+        }
+
+        $lessonPosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM lessons WHERE module_id = ?', [$moduleId])['next_position'];
+        $pdo->prepare('INSERT INTO lessons (module_id, created_by_id, title, description, video_url, video_file_path, caption_pt_text, caption_en_text, caption_es_text, position, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([
+                $moduleId,
+                $teacherId,
+                $lessonData['title'],
+                $lessonData['description'],
+                $lessonData['video_url'],
+                $lessonData['video_file_path'],
+                $lessonData['caption_pt_text'],
+                $lessonData['caption_en_text'],
+                $lessonData['caption_es_text'],
+                $lessonPosition,
+                $lessonData['published'],
+            ]);
+
+        return (int)$pdo->lastInsertId();
+    }, $attempts, true);
 }
 
 function cps_create_lesson(PDO $pdo, array $teacher): void
@@ -2479,48 +2687,23 @@ function cps_create_lesson(PDO $pdo, array $teacher): void
     $captionEn = cps_encrypt_string(cps_clean_text($_POST['caption_en_text'] ?? '', 'a legenda em ingles', 20000, false, true));
     $captionEs = cps_encrypt_string(cps_clean_text($_POST['caption_es_text'] ?? '', 'a legenda em espanhol', 20000, false, true));
     $published = ($_POST['published'] ?? 'true') !== 'false' ? 1 : 0;
-    $lessonId = 0;
 
     try {
-        $pdo->beginTransaction();
-        $lockedCourse = cps_fetch_one($pdo, 'SELECT id FROM courses WHERE id = ? AND instructor_id = ? FOR UPDATE', [$courseId, $teacher['id']]);
-
-        if (!$lockedCourse) {
-            $pdo->rollBack();
-            cps_delete_storage_file($videoFilePath);
-            cps_error('Curso nao encontrado para este professor.', 404);
-        }
-
-        $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE course_id = ? AND title = ? FOR UPDATE', [$courseId, $topic]);
-
-        if (!$module) {
-            $modulePosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM course_modules WHERE course_id = ?', [$courseId])['next_position'];
-            $pdo->prepare('INSERT INTO course_modules (course_id, title, position) VALUES (?, ?, ?)')->execute([$courseId, $topic, $modulePosition]);
-            $module = cps_fetch_one($pdo, 'SELECT * FROM course_modules WHERE id = ?', [$pdo->lastInsertId()]);
-        }
-
-        $lessonPosition = (int)cps_fetch_one($pdo, 'SELECT COALESCE(MAX(position), 0) + 1 next_position FROM lessons WHERE module_id = ?', [$module['id']])['next_position'];
-        $pdo->prepare('INSERT INTO lessons (module_id, created_by_id, title, description, video_url, video_file_path, caption_pt_text, caption_en_text, caption_es_text, position, published) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([
-                $module['id'],
-                $teacher['id'],
-                $title,
-                $description,
-                $videoUrl,
-                $videoFilePath,
-                $captionPt,
-                $captionEn,
-                $captionEs,
-                $lessonPosition,
-                $published,
-            ]);
-        $lessonId = (int)$pdo->lastInsertId();
-        $pdo->commit();
+        $module = cps_find_or_create_course_module($pdo, $courseId, $topic);
+        $lessonId = cps_insert_lesson_record($pdo, $courseId, (int)$module['id'], (int)$teacher['id'], [
+            'title' => $title,
+            'description' => $description,
+            'video_url' => $videoUrl,
+            'video_file_path' => $videoFilePath,
+            'caption_pt_text' => $captionPt,
+            'caption_en_text' => $captionEn,
+            'caption_es_text' => $captionEs,
+            'published' => $published,
+        ]);
+    } catch (CpsServiceBusyException) {
+        cps_delete_storage_file($videoFilePath);
+        cps_error('Servidor ocupado publicando aula. Tente novamente em alguns segundos.', 503);
     } catch (Throwable $error) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-
         cps_delete_storage_file($videoFilePath);
         throw $error;
     }
@@ -2581,14 +2764,12 @@ function cps_save_video_upload(): string
 
 function cps_migrate_uploaded_videos(PDO $pdo): void
 {
-    $lessons = cps_fetch_all($pdo, "SELECT id, video_file_path FROM lessons WHERE video_file_path <> '' AND video_file_path NOT LIKE 'private/%'");
-
-    foreach ($lessons as $lesson) {
+    cps_each_by_id($pdo, 'id, video_file_path', 'lessons', "video_file_path <> '' AND video_file_path NOT LIKE 'private/%'", [], function (array $lesson) use ($pdo) {
         $oldRelative = (string)$lesson['video_file_path'];
         $oldPath = CPS_PUBLIC_DIR . '/' . str_replace('\\', '/', $oldRelative);
 
         if (!is_file($oldPath)) {
-            continue;
+            return;
         }
 
         $extension = strtolower(pathinfo($oldPath, PATHINFO_EXTENSION)) ?: 'mp4';
@@ -2603,7 +2784,7 @@ function cps_migrate_uploaded_videos(PDO $pdo): void
         cps_encrypt_file($oldPath, $newPath);
         $pdo->prepare('UPDATE lessons SET video_file_path = ? WHERE id = ?')->execute([$newRelative, $lesson['id']]);
         @unlink($oldPath);
-    }
+    });
 }
 
 function cps_update_lesson(PDO $pdo, int $id, array $teacher): void
@@ -2635,8 +2816,11 @@ function cps_update_progress(PDO $pdo, int $lessonId): void
         cps_error('Aula nao encontrada.', 404);
     }
 
-    $module = cps_fetch_one($pdo, 'SELECT course_id FROM course_modules WHERE id = ?', [$lesson['module_id']]);
-    $enrollment = cps_fetch_one($pdo, 'SELECT * FROM course_enrollments WHERE student_id = ? AND course_id = ?', [$auth['user']['id'], $module['course_id']]);
+    $enrollment = cps_fetch_one(
+        $pdo,
+        'SELECT e.* FROM course_enrollments e JOIN course_modules m ON m.course_id = e.course_id JOIN lessons l ON l.module_id = m.id WHERE e.student_id = ? AND l.id = ?',
+        [$auth['user']['id'], $lessonId]
+    );
 
     if (!$enrollment) {
         cps_error('Matricule-se no curso antes de registrar progresso.', 403);
@@ -2645,9 +2829,16 @@ function cps_update_progress(PDO $pdo, int $lessonId): void
     $watched = isset($payload['watched_seconds']) ? max(0, (int)$payload['watched_seconds']) : 0;
     $completed = array_key_exists('completed', $payload) ? (bool)$payload['completed'] : false;
     $completedAt = $completed ? date('Y-m-d H:i:s') : null;
-    $pdo->prepare('INSERT INTO lesson_progress (enrollment_id, lesson_id, watched_seconds, completed, completed_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE watched_seconds = GREATEST(watched_seconds, VALUES(watched_seconds)), completed = VALUES(completed), completed_at = VALUES(completed_at)')
-        ->execute([$enrollment['id'], $lessonId, $watched, $completed ? 1 : 0, $completedAt]);
-    $progress = cps_fetch_one($pdo, 'SELECT * FROM lesson_progress WHERE enrollment_id = ? AND lesson_id = ?', [$enrollment['id'], $lessonId]);
+    $progress = cps_retry_db(function () use ($pdo, $enrollment, $lessonId, $watched, $completed, $completedAt) {
+        $pdo->prepare('INSERT INTO lesson_progress (enrollment_id, lesson_id, watched_seconds, completed, completed_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE watched_seconds = GREATEST(watched_seconds, VALUES(watched_seconds)), completed = VALUES(completed), completed_at = VALUES(completed_at)')
+            ->execute([$enrollment['id'], $lessonId, $watched, $completed ? 1 : 0, $completedAt]);
+        return cps_fetch_one($pdo, 'SELECT * FROM lesson_progress WHERE enrollment_id = ? AND lesson_id = ?', [$enrollment['id'], $lessonId]);
+    });
+
+    if (!$progress) {
+        cps_error('O progresso foi gravado, mas nao pode ser carregado.', 500);
+    }
+
     cps_send_json(['lesson' => cps_lesson($lesson), 'watched_seconds' => (int)$progress['watched_seconds'], 'completed' => (bool)$progress['completed'], 'completed_at' => cps_iso($progress['completed_at']), 'updated_at' => cps_iso($progress['updated_at'])]);
 }
 

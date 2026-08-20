@@ -1,6 +1,8 @@
 # Benchmark e stress da API - CPS Academy
 
-Data: 2026-08-19
+Data: 2026-08-20
+
+Ultimo reteste massivo: 2026-08-20. Os resultados de 2026-08-19 foram mantidos como historico, mas a conclusao atual deve considerar os numeros do reteste mais recente.
 
 ## Objetivo
 
@@ -22,6 +24,154 @@ Medir quanto a API atual aguenta em Docker local simulando usuarios simultaneos 
 - Backend atual com Nginx na porta `8020`, PHP-FPM com workers concorrentes, OPcache e conexoes PDO persistentes.
 
 Esse ambiente e bom para desenvolvimento, apresentacao de TCC e validacao inicial de capacidade. A medicao final deve ser repetida na VPS/hospedagem real, porque CPU, RAM, disco e rede mudam bastante.
+
+## Reteste massivo em 2026-08-20
+
+O projeto foi iniciado com Docker Compose usando frontend, backend e MySQL. Antes da carga pesada, o fluxo funcional foi validado com `npm.cmd run verify:flows`:
+
+- frontend ativo;
+- login de professor e aluno;
+- cadastro publico de aluno;
+- publicacao de video protegido;
+- aluno matriculado assistindo video por rota autenticada;
+- HTTP Range funcionando com resposta `206`;
+- progresso salvo;
+- duvida criada e respondida;
+- nota/status/feedback salvos no MySQL.
+
+### Benchmark da API
+
+| Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | Throughput | P95 latencia | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 200 | 817 | 100.0% | 0 | 33.01 req/s | 7746 ms | Estavel, mas ja com latencia alta |
+| 300 | 912 | 100.0% | 0 | 31.70 req/s | 12171 ms | Estavel, experiencia lenta |
+| 400 | 1002 | 99.1% | 9 | 29.10 req/s | 19336 ms | Degradado, perto do timeout |
+| 500 | 805 | 74.4% | 206 | 21.05 req/s | 20030 ms | Nao sustenta |
+| 500 aquecido/ramp maior | 1021 | 85.4% | 149 | 28.13 req/s | 20042 ms | Nao sustenta |
+
+Leitura pratica: no ambiente local testado em 2026-08-20, o backend ficou confortavel ate cerca de 200 usuarios virtuais, passou em 300 usuarios com latencia alta, degradou em 400 e falhou em 500.
+
+### Stress de fluxo completo
+
+O teste completo misturou alunos vendo video, navegando no site, salvando progresso, mandando duvidas, professor respondendo duvidas, publicando atividade/video e avaliando alunos.
+
+| Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | HTTP 502 | Throughput | P95 latencia | Publicacao de video/aula | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 200 | 631 | 99.7% | 2 | 0 | 22.13 req/s | 13864 ms | 1 de 3 publicou | Fluxos de leitura ok; publicacao fragil |
+| 300 | 808 | 99.8% | 2 | 0 | 23.87 req/s | 17757 ms | 1 de 3 publicou | Passa, mas lento |
+| 500 | 802 | 96.6% | 27 | 9 | 17.58 req/s | 26589 ms | 0 de 3 publicou | Sobrecarga real |
+| 1000 | 1522 | 31.1% | 1049 | 1 | 30.54 req/s | 30269 ms | 0 de 3 publicou | Quebra forte |
+
+No stress de 1000 usuarios, o tempo real chegou a 49.8 segundos por causa dos timeouts de 30 segundos. Foram registrados `772` timeouts `AbortError`, `276` erros `ECONNREFUSED` e apenas `473` respostas com sucesso. O frontend continuou respondendo melhor que o backend: `frontend_explore` teve 173 requisicoes, 100% de sucesso e p95 de 6145 ms, enquanto as rotas da API ficaram perto do timeout.
+
+### O que saturou
+
+- O frontend estatico nao foi o principal gargalo. As paginas HTML responderam bem melhor que a API mesmo durante carga alta.
+- O PHP-FPM atingiu `pm.max_children = 192`, ou seja, todos os workers ficaram ocupados.
+- O Nginx registrou `upstream prematurely closed connection`, gerando respostas `502` durante a sobrecarga.
+- O MySQL nao caiu, mas chegou a `Max_used_connections = 192`, acompanhando o limite do PHP-FPM.
+- O InnoDB registrou espera de locks durante escritas concorrentes no reteste anterior da mesma rodada: `Innodb_row_lock_waits = 226` e `Innodb_row_lock_time = 251746 ms`.
+- O video protegido respondeu com HTTP Range `206`, mas a latencia da rota de video subiu bastante quando muitos usuarios assistiram ao mesmo tempo.
+- A publicacao de aula/video foi o fluxo mais sensivel: ela valida arquivo, criptografa video e grava dados enquanto disputa workers com os alunos acessando o site.
+
+### Como corrigir antes da hospedagem
+
+Prioridade alta:
+
+- Separar upload/processamento de video do request principal. O ideal e salvar o upload, devolver status ao professor e criptografar/processar em fila/background job.
+- Servir videos por infraestrutura propria para arquivo pesado, como object storage/CDN, ou usar Nginx com rota segura para reduzir tempo de worker PHP preso em streaming.
+- Pre-publicar os videos da apresentacao antes da banca. Evitar publicar video grande enquanto muitos alunos assistem.
+- Ajustar PHP-FPM na VPS real com base em CPU/RAM, sem aumentar workers no escuro. Worker demais pode piorar por excesso de concorrencia no MySQL.
+- Reduzir locks na publicacao de aulas. Hoje a criacao usa transacao e `FOR UPDATE` no curso/modulo para evitar conflito de posicao; e seguro, mas vira gargalo quando varios professores publicam ao mesmo tempo no mesmo curso/topico.
+- Revisar rotas de escrita concorrente, principalmente progresso, suporte e avaliacoes, para diminuir disputa nas mesmas linhas.
+
+Prioridade media:
+
+- Repetir o benchmark na hospedagem final com dominio, HTTPS, banco definitivo e videos reais de 15 minutos.
+- Usar banco MySQL gerenciado ou container MySQL com volume persistente, backup e recursos dedicados.
+- Medir CPU, RAM, conexoes MySQL e logs de Nginx/PHP-FPM durante os testes.
+- Adicionar um teste separado de assets do frontend se a hospedagem final usar servidor/CDN diferente do Docker local.
+
+Conclusao do reteste antes da correcao: o sistema estava funcional, mas **nao dava para prometer 500 a 1000 usuarios simultaneos com video e professor publicando aula ao mesmo tempo no ambiente atual**. O teste de 1000 usuarios confirmou quebra forte do backend. Para apresentacao, o caminho seguro era limitar a carga real, pre-carregar os videos e repetir o stress na VPS/hospedagem final.
+
+## Correcao aplicada em 2026-08-20 sem fila de upload
+
+Foi decidido manter a publicacao de aula/video sincronica: o professor envia o video, o backend valida, criptografa, grava no banco e devolve a aula publicada na propria requisicao. Nao foi criada fila/background job.
+
+O que foi alterado:
+
+- A criacao de aula deixou de travar a linha do curso inteiro com `FOR UPDATE`.
+- A criacao de modulo agora usa um lock curto por curso/topico com `GET_LOCK`, evitando disputa ampla no curso.
+- A insercao da aula passou a ter retry controlado para deadlock, lock wait e conflito temporario de posicao.
+- Escritas de suporte, resposta, avaliacao e progresso ganharam retry curto contra falhas transientes do MySQL.
+- O progresso do aluno passou a buscar a matricula com uma consulta JOIN em vez de duas consultas separadas.
+- O Nginx recebeu `fastcgi_buffering off` e o PHP passou a enviar `X-Accel-Buffering: no` no video, evitando buffering desnecessario de streaming em arquivo temporario.
+- O PHP-FPM passou a iniciar mais workers aquecidos: `pm.start_servers = 96`, `pm.min_spare_servers = 64`, `pm.max_spare_servers = 128`.
+- O MySQL local passou a usar `--innodb-lock-wait-timeout=10`, evitando waits longos demais quando uma escrita fica presa.
+- Foram adicionadas variaveis de ambiente para retry: `DB_RETRY_ATTEMPTS`, `DB_RETRY_BASE_USLEEP` e `DB_NAMED_LOCK_TIMEOUT_SECONDS`.
+
+### Validacao funcional depois da correcao
+
+`npm.cmd run verify:flows` passou com sucesso:
+
+- frontend ativo;
+- login professor/aluno;
+- cadastro publico;
+- publicacao de video protegido;
+- aluno assistindo video por HTTP Range `206`;
+- progresso salvo;
+- duvida respondida;
+- nota/status/feedback salvos e visiveis.
+
+### Stress depois da correcao
+
+| Usuarios virtuais | Requests | Sucesso | Falhas/timeouts | Throughput | P95 latencia | Publicacao de video/aula | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 500 | 1320 | 100.0% | 0 | 47.62 req/s | 13860 ms | 3 de 3 publicou | Estavel no Docker local |
+| 1000 | 1846 | 99.9% | 1 | 51.17 req/s | 22738 ms | 2 de 3 publicou | Quase passa, mas ainda lento |
+
+Comparacao direta com o teste anterior:
+
+- Em 500 usuarios, saiu de 96.6% no fluxo completo com 27 falhas e 0/3 publicacoes para 100% de sucesso e 3/3 publicacoes.
+- Em 1000 usuarios, saiu de 31.1% de sucesso, 1049 falhas/timeouts e muitos `ECONNREFUSED` para 99.9% de sucesso, apenas 1 timeout e 2/3 publicacoes.
+- O frontend continuou nao sendo gargalo: p95 de 233 ms em 500 usuarios e 373 ms em 1000 usuarios para `frontend_explore`.
+
+Mesmo com a melhora, o backend ainda atingiu `pm.max_children = 192` durante o stress de 1000 usuarios. No final do teste, o backend estava com cerca de 393 MiB de RAM e 177 processos; o MySQL com cerca de 551 MiB, `Max_used_connections = 193` e locks acumulados menores que antes (`Innodb_row_lock_time_avg = 459 ms`, maximo de 1802 ms).
+
+Conclusao daquela rodada: **500 usuarios virtuais simultaneos ficaram estaveis no Docker local depois da correcao. 1000 usuarios virtuais melhoraram muito, mas ainda nao devem ser vendidos como capacidade confortavel porque a latencia p95 ficou em 22.7 s e uma publicacao de aula/video ainda estourou timeout**. Depois disso, o ajuste de memoria abaixo reduziu o limite do backend para uma configuracao mais economica e repetiu o stress para confirmar o novo ponto de equilibrio.
+
+## Ajuste de memoria do backend em 2026-08-20
+
+Foi aplicado limite explicito de memoria no container backend:
+
+```text
+BACKEND_MEMORY_LIMIT=1g
+BACKEND_MEMORY_RESERVATION=384m
+pids_limit=384
+```
+
+O PHP tambem foi ajustado para:
+
+```text
+memory_limit=256M
+upload_max_filesize=160M
+post_max_size=180M
+```
+
+Tambem foram aplicadas otimizacoes para reduzir memoria por request:
+
+- videos novos em `CPSENC3` passaram de blocos de 1 MiB para 256 KiB;
+- streaming limpa buffers de saida antes de enviar video;
+- streaming para de trabalhar se a conexao do player cair;
+- migracoes de criptografia e migracao de videos antigos passaram a ler em lotes (`DB_BATCH_SIZE=200`) em vez de carregar tabelas inteiras com `fetchAll()`.
+
+Foi testado aumentar o PHP-FPM de `pm.max_children = 192` para `224`, mas o stress de 1000 usuarios piorou: a taxa de sucesso caiu para 30.9%, com 964 falhas/timeouts. O container nao sofreu OOM kill e usou cerca de 385 MiB de 2 GiB, confirmando que o gargalo nao era falta de memoria bruta, e sim concorrencia demais para CPU/MySQL/PHP-FPM neste ambiente local.
+
+Depois da reducao para `1g`/`256M`, o fluxo funcional continuou passando. No stress de 300 usuarios virtuais, o resultado foi 707 requests, 100% de sucesso, p95 de 13351 ms e 3/3 aulas publicadas. O backend usou cerca de 228.9 MiB de 1 GiB e nao sofreu OOM kill.
+
+No stress de 500 usuarios virtuais, o backend usou cerca de 292.2 MiB de 1 GiB e tambem nao sofreu OOM kill, mas a taxa de sucesso caiu para 93.3% com HTTP 502. Isso confirma que, nesse nivel, a falha e saturacao de concorrencia/PHP-FPM, nao falta de memoria.
+
+Por isso, o ajuste final manteve `pm.max_children = 192`, reduziu o teto de memoria por request para 256M e deixou a memoria do backend explicita em 1 GiB. Essa configuracao e mais previsivel para Docker local e para VPS pequena. Em servidor maior, so aumente `pm.max_children` depois de medir CPU, RAM, conexoes MySQL e latencia com `stress:flows`.
 
 ## Ferramenta criada
 
@@ -134,7 +284,7 @@ Em 2026-08-19, foram feitas as seguintes otimizacoes:
 14. Foram adicionados indices em tabelas de cursos, modulos, aulas, matriculas, avaliacoes, chamados e mensagens.
 15. A listagem de alunos do professor e a lista de cursos logada passaram a calcular progresso em lote, evitando consultas repetidas.
 
-## Resultados depois da otimizacao
+## Resultados historicos de 2026-08-19 depois da otimizacao
 
 O teste de 500 usuarios foi repetido com `--duration 15 --ramp 5`. O teste de 1000 usuarios foi executado com `--duration 20 --ramp 8`.
 
@@ -205,6 +355,6 @@ Para TCC, se a apresentacao for neste mes, a rota mais segura e:
 
 ## Conclusao
 
-Estado atual do benchmark: **500 usuarios virtuais passam com folga no Docker local otimizado; 1000 usuarios virtuais passam no benchmark de leitura/video e tambem no stress de fluxo completo controlado, com 100% de sucesso e p95 de 14761 ms no fluxo completo**.
+Estado atual apos o ajuste de memoria de 2026-08-20: **o projeto funciona e ficou com uso de memoria mais previsivel; 300 usuarios virtuais passaram com 100% de sucesso usando cerca de 228.9 MiB no backend. Em 500 usuarios virtuais, o backend nao estourou memoria, mas caiu para 93.3% de sucesso por saturacao de PHP-FPM/concorrencia**.
 
-Para considerar isso promessa de producao, ainda e obrigatorio repetir o benchmark no servidor final com dominio, HTTPS, banco final e videos de tamanho parecido com os usados na apresentacao.
+Para considerar qualquer numero promessa de producao, ainda e obrigatorio repetir o benchmark no servidor final com dominio, HTTPS, banco final e videos de tamanho parecido com os usados na apresentacao.

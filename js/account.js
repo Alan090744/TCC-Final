@@ -12,11 +12,12 @@
     avatarImage: "",
     accessibility: {
       highContrast: false,
-      largeText: false,
+      textScale: 0,
       readableFont: false,
       reducedMotion: false,
     },
   };
+  const TEXT_SCALE_OPTIONS = [0, 10, 20, 30, 40, 50];
   const AVATAR_CANVAS_SIZE = 192;
   const localHosts = new Set(["localhost", "127.0.0.1", ""]);
   const API_BASE =
@@ -60,7 +61,20 @@
   }
 
   function normalizeAccessibility(accessibility) {
-    return Object.assign({}, DEFAULT_SESSION.accessibility, accessibility || {});
+    const stored = accessibility || {};
+    const normalized = Object.assign({}, DEFAULT_SESSION.accessibility, stored);
+    const parsedScale = Number(normalized.textScale);
+
+    if (TEXT_SCALE_OPTIONS.includes(parsedScale)) {
+      normalized.textScale = parsedScale;
+    } else {
+      normalized.textScale = stored.largeText === true ? 10 : 0;
+    }
+
+    normalized.highContrast = Boolean(normalized.highContrast);
+    normalized.readableFont = Boolean(normalized.readableFont);
+    normalized.reducedMotion = Boolean(normalized.reducedMotion);
+    return normalized;
   }
 
   function revokeSessionToken(session) {
@@ -181,23 +195,43 @@
     document.documentElement.classList.toggle("account-theme-dark", isDarkTheme);
 
     const accessibility = normalizeAccessibility(session.accessibility);
+    const textScale = accessibility.textScale;
+    const hasTextScale = textScale > 0;
     const accessibilityClasses = {
       "cps-a11y-high-contrast": accessibility.highContrast,
-      "cps-a11y-large-text": accessibility.largeText,
       "cps-a11y-readable-font": accessibility.readableFont,
       "cps-a11y-reduced-motion": accessibility.reducedMotion,
+      "cps-a11y-text-scaled": hasTextScale,
     };
+
+    document.body.classList.remove("cps-a11y-large-text");
+    document.documentElement.classList.remove("cps-a11y-large-text");
+    document.documentElement.style.fontSize = hasTextScale
+      ? `${100 + textScale}%`
+      : "";
 
     Object.entries(accessibilityClasses).forEach(([className, enabled]) => {
       document.body.classList.toggle(className, Boolean(enabled));
       document.documentElement.classList.toggle(className, Boolean(enabled));
     });
 
+    const textScaleSelect = widget.querySelector("[data-a11y-text-scale]");
+    if (textScaleSelect) {
+      textScaleSelect.value = String(textScale);
+    }
+
     widget.querySelectorAll("[data-a11y]").forEach((button) => {
       const key = button.dataset.a11y;
       const enabled = Boolean(accessibility[key]);
       button.classList.toggle("active", enabled);
       button.setAttribute("aria-pressed", enabled ? "true" : "false");
+
+      if (key === "reducedMotion") {
+        button.setAttribute(
+          "aria-label",
+          enabled ? "Animações desativadas" : "Desativar animações",
+        );
+      }
     });
   }
 
@@ -270,17 +304,24 @@
 
             <div class="accessibility-title"><i class="fa-solid fa-universal-access"></i> Acessibilidade</div>
             <div class="accessibility-options">
-              <button class="accessibility-option" type="button" data-a11y="largeText" aria-pressed="false">
-                <i class="fa-solid fa-text-height"></i>
-                Texto maior
-              </button>
+              <label class="accessibility-scale-control">
+                <span><i class="fa-solid fa-text-height"></i> Texto maior</span>
+                <select data-a11y-text-scale aria-label="Escolher aumento do texto">
+                  <option value="0">Normal</option>
+                  <option value="10">+10%</option>
+                  <option value="20">+20%</option>
+                  <option value="30">+30%</option>
+                  <option value="40">+40%</option>
+                  <option value="50">+50%</option>
+                </select>
+              </label>
               <button class="accessibility-option" type="button" data-a11y="highContrast" aria-pressed="false">
                 <i class="fa-solid fa-circle-half-stroke"></i>
                 Alto contraste
               </button>
               <button class="accessibility-option" type="button" data-a11y="reducedMotion" aria-pressed="false">
-                <i class="fa-solid fa-person-walking-arrow-loop-left"></i>
-                Menos movimento
+                <i class="fa-solid fa-ban"></i>
+                Animações
               </button>
               <button class="accessibility-option" type="button" data-a11y="readableFont" aria-pressed="false">
                 <i class="fa-solid fa-font"></i>
@@ -693,6 +734,20 @@
         applySession(widget, session);
       });
     });
+
+    const textScaleSelect = widget.querySelector("[data-a11y-text-scale]");
+    if (textScaleSelect) {
+      textScaleSelect.addEventListener("change", () => {
+        const selectedScale = Number(textScaleSelect.value);
+        const accessibility = normalizeAccessibility(session.accessibility);
+        accessibility.textScale = TEXT_SCALE_OPTIONS.includes(selectedScale)
+          ? selectedScale
+          : 0;
+        session = Object.assign({}, session, { accessibility });
+        writeSession(session);
+        applySession(widget, session);
+      });
+    }
 
     widget.querySelectorAll("[data-a11y]").forEach((button) => {
       button.addEventListener("click", () => {

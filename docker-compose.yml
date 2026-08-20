@@ -3,7 +3,7 @@ services:
     image: mysql:8.0
     container_name: cps-academy-mysql
     restart: unless-stopped
-    command: ["mysqld", "--max-connections=600"]
+    command: ["mysqld", "--max-connections=600", "--innodb-lock-wait-timeout=10"]
     environment:
       MYSQL_ROOT_PASSWORD: root_local_2026
       MYSQL_ROOT_HOST: "%"
@@ -25,6 +25,9 @@ services:
       dockerfile: docker/php/Dockerfile
     container_name: cps-academy-backend
     restart: unless-stopped
+    mem_limit: "${BACKEND_MEMORY_LIMIT:-1g}"
+    mem_reservation: "${BACKEND_MEMORY_RESERVATION:-384m}"
+    pids_limit: 384
     environment:
       APP_ENV: docker
       FRONTEND_ORIGINS: http://127.0.0.1:5520,http://localhost:5520
@@ -39,6 +42,10 @@ services:
       DB_PERSISTENT_CONNECTIONS: "true"
       DB_ROOT_USERNAME: root
       DB_ROOT_PASSWORD: root_local_2026
+      DB_RETRY_ATTEMPTS: 4
+      DB_RETRY_BASE_USLEEP: 50000
+      DB_NAMED_LOCK_TIMEOUT_SECONDS: 5
+      DB_BATCH_SIZE: 200
       SEED_DEMO_USERS: "true"
       SEED_STUDENT_PASSWORD: 2026
       SEED_TEACHER_PASSWORD: etec2026

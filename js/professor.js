@@ -409,7 +409,14 @@
       }
 
       captionEditor.hidden = false;
-      captionEditor.scrollIntoView({ behavior: "smooth", block: "start" });
+      captionEditor.scrollIntoView({
+        behavior:
+          document.documentElement.classList.contains("cps-a11y-reduced-motion") ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+        block: "start",
+      });
       captionEditorPt && captionEditorPt.focus();
       setFeedback(captionEditorFeedback, "", false);
     }

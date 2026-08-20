@@ -210,9 +210,11 @@
 
     if (shouldScroll) {
       courseGrid.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
+        behavior:
+          document.documentElement.classList.contains("cps-a11y-reduced-motion") ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
         block: "start",
       });
     }
