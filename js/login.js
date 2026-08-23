@@ -9,6 +9,7 @@
   const forms = document.querySelectorAll(".login-form");
   const loginPanel = document.querySelector(".login-panel");
   const registerForm = document.querySelector("[data-register-form]");
+  const roleSwitch = document.querySelector(".role-switch");
   const roleAluno = document.getElementById("role-aluno");
   const roleProfessor = document.getElementById("role-professor");
   const validation = window.CPSValidation;
@@ -199,7 +200,24 @@
       roleAluno.checked = true;
     }
 
+    loginPanel.dataset.authView = "register";
     registerForm.hidden = false;
+    registerForm.setAttribute("aria-hidden", "false");
+    if ("inert" in registerForm) {
+      registerForm.inert = false;
+    }
+
+    roleSwitch && (roleSwitch.hidden = true);
+    roleSwitch?.setAttribute("aria-hidden", "true");
+
+    forms.forEach((form) => {
+      form.hidden = true;
+      form.setAttribute("aria-hidden", "true");
+      if ("inert" in form) {
+        form.inert = true;
+      }
+    });
+
     document.querySelector(".login-shell")?.classList.add("register-open");
     loginPanel.classList.add("register-open");
     registerForm.querySelector("input")?.focus();
@@ -210,11 +228,34 @@
       return;
     }
 
+    loginPanel.dataset.authView = "login";
     loginPanel.classList.remove("register-open");
     document.querySelector(".login-shell")?.classList.remove("register-open");
+
+    roleSwitch && (roleSwitch.hidden = false);
+    roleSwitch?.setAttribute("aria-hidden", "false");
+
+    forms.forEach((form) => {
+      form.hidden = false;
+      form.setAttribute("aria-hidden", "false");
+      if ("inert" in form) {
+        form.inert = false;
+      }
+    });
+
     registerForm.hidden = true;
+    registerForm.setAttribute("aria-hidden", "true");
+    if ("inert" in registerForm) {
+      registerForm.inert = true;
+    }
     registerForm.reset();
     setFeedback(registerForm, "", false);
+
+    const activeLoginForm =
+      roleProfessor?.checked === true
+        ? document.querySelector(".professor-form")
+        : document.querySelector(".student-form");
+    activeLoginForm?.querySelector("input")?.focus();
   }
 
   forms.forEach((form) => {

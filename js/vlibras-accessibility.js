@@ -1,8 +1,14 @@
 (function () {
-  const VLibrasAppUrl = "https://vlibras.gov.br/app";
-  const VLibrasScriptUrls = [
-    `${VLibrasAppUrl}/vlibras-plugin.js`,
-    "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510",
+  const VLibrasSources = [
+    {
+      appUrl: "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app",
+      scriptUrl:
+        "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510",
+    },
+    {
+      appUrl: "https://vlibras.gov.br/app",
+      scriptUrl: "https://vlibras.gov.br/app/vlibras-plugin.js",
+    },
   ];
   const TutorialSeenPrefix = "cpsInteractiveTutorialSeenV2:";
   const pageName = window.location.pathname.split("/").pop() || "site.html";
@@ -71,7 +77,7 @@
           selector: "[vw-access-button]",
           title: "VLibras",
           text:
-            "O botão azul do VLibras permanece no canto esquerdo. Ele abre o avatar para traduzir textos em Libras.",
+            "O botão azul do VLibras permanece no canto direito. Ele abre o avatar para traduzir textos em Libras.",
         },
       ],
     },
@@ -82,39 +88,80 @@
       steps: [
         {
           selector: ".login-panel",
+          action: "showStudentLogin",
           title: "Página de login",
           text:
             "Esta página separa o acesso de alunos e professores para levar cada perfil ao ambiente correto.",
         },
         {
           selector: ".role-switch",
+          action: "showStudentLogin",
           title: "Escolha do perfil",
           text:
             "Use Aluno ou Professor para trocar o tipo de acesso antes de preencher e-mail e senha.",
         },
         {
           selector: ".student-form .field",
+          action: "showStudentLogin",
           title: "Campos de acesso",
           text:
             "Aqui o usuário informa e-mail e senha. O site valida os dados antes de entrar.",
         },
         {
           selector: ".student-form .submit-btn",
+          action: "showStudentLogin",
           title: "Entrar como aluno",
           text:
             "Este botão autentica o aluno e abre a área de cursos e aulas.",
         },
         {
           selector: "[data-open-register]",
+          action: "showStudentLogin",
           title: "Cadastre-se",
           text:
-            "Abre o formulário para criar uma nova conta de aluno.",
+            "Abre o cadastro quando o usuário ainda não tem conta. O formulário de login fica oculto para manter a tela mais simples.",
+        },
+        {
+          selector: "#student-register-form",
+          action: "showRegister",
+          title: "Formulário de cadastro",
+          text:
+            "Aqui o aluno informa nome, sobrenome, e-mail e senha. O site confere os campos no navegador e o backend valida novamente antes de gravar.",
+        },
+        {
+          selector: "#student-register-form .submit-btn",
+          action: "showRegister",
+          title: "Criar conta",
+          text:
+            "Este botão cria a conta do aluno e libera o acesso à plataforma quando a API confirma o cadastro.",
+        },
+        {
+          selector: "[data-close-register]",
+          action: "showRegister",
+          title: "Já tenho conta",
+          text:
+            "Volta para o login de aluno quando o usuário já possui cadastro.",
         },
         {
           selector: 'label[for="role-professor"]',
+          action: "showTeacherLogin",
           title: "Entrar como professor",
           text:
             "Ao selecionar Professor, o formulário muda para o portal docente com acesso restrito.",
+        },
+        {
+          selector: ".professor-form .field",
+          action: "showTeacherLogin",
+          title: "Acesso do professor",
+          text:
+            "O professor usa e-mail e senha próprios para publicar aulas, responder dúvidas e avaliar os alunos.",
+        },
+        {
+          selector: ".professor-form .submit-btn",
+          action: "showTeacherLogin",
+          title: "Entrar no portal docente",
+          text:
+            "Depois da autenticação, este acesso abre a área administrativa do professor.",
         },
       ],
     },
@@ -367,7 +414,7 @@
     document.body.append(container);
   }
 
-  function initVLibras(attempt = 0) {
+  function initVLibras(source, attempt = 0) {
     ensureVLibrasMarkup();
 
     if (window.__cpsVLibrasReady) {
@@ -376,14 +423,14 @@
 
     if (window.VLibras && window.VLibras.Widget) {
       window.__cpsVLibrasReady = true;
-      new window.VLibras.Widget(VLibrasAppUrl);
+      new window.VLibras.Widget(source.appUrl);
       document.documentElement.classList.add("vlibras-ready");
       document.documentElement.classList.remove("vlibras-unavailable");
       return true;
     }
 
     if (attempt < 50) {
-      window.setTimeout(() => initVLibras(attempt + 1), 250);
+      window.setTimeout(() => initVLibras(source, attempt + 1), 250);
     } else {
       document.documentElement.classList.add("vlibras-unavailable");
     }
@@ -391,29 +438,29 @@
     return false;
   }
 
-  function loadVLibrasScript(scriptIndex = 0) {
-    const scriptUrl = VLibrasScriptUrls[scriptIndex];
+  function loadVLibrasScript(sourceIndex = 0) {
+    const source = VLibrasSources[sourceIndex];
 
-    if (!scriptUrl) {
+    if (!source) {
       document.documentElement.classList.add("vlibras-unavailable");
       return;
     }
 
-    if (document.querySelector(`script[src="${scriptUrl}"]`)) {
-      initVLibras();
+    if (document.querySelector(`script[src="${source.scriptUrl}"]`)) {
+      initVLibras(source);
       return;
     }
 
     const script = document.createElement("script");
-    script.src = scriptUrl;
+    script.src = source.scriptUrl;
     script.async = true;
     script.defer = true;
-    script.onload = () => initVLibras();
+    script.onload = () => initVLibras(source);
     script.onerror = () => {
-      loadVLibrasScript(scriptIndex + 1);
+      loadVLibrasScript(sourceIndex + 1);
     };
     document.head.append(script);
-    initVLibras();
+    initVLibras(source);
   }
 
   function isVisible(element) {
@@ -540,6 +587,47 @@
       return targets.find(isVisible) || null;
     }
 
+    function setLoginRole(roleInput) {
+      if (!roleInput || roleInput.checked) {
+        return;
+      }
+
+      roleInput.checked = true;
+      roleInput.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function runStepAction(action) {
+      if (!action || pageName !== "login.html") {
+        return;
+      }
+
+      const loginPanel = document.querySelector(".login-panel");
+      const roleStudent = document.getElementById("role-aluno");
+      const roleTeacher = document.getElementById("role-professor");
+      const openRegister = document.querySelector("[data-open-register]");
+      const closeRegister = document.querySelector("[data-close-register]");
+
+      if (action === "showRegister") {
+        if (loginPanel?.dataset.authView !== "register") {
+          openRegister?.click();
+        }
+        return;
+      }
+
+      if (loginPanel?.dataset.authView === "register") {
+        closeRegister?.click();
+      }
+
+      if (action === "showTeacherLogin") {
+        setLoginRole(roleTeacher);
+        return;
+      }
+
+      if (action === "showStudentLogin") {
+        setLoginRole(roleStudent);
+      }
+    }
+
     function updatePanelPosition() {
       if (!isTourOpen) {
         return;
@@ -604,6 +692,7 @@
     function showStep(index) {
       currentStepIndex = clamp(index, 0, steps.length - 1);
       const step = steps[currentStepIndex];
+      runStepAction(step.action);
       currentTarget = getStepTarget(step);
 
       progress.textContent = `Passo ${currentStepIndex + 1} de ${steps.length}`;
@@ -674,6 +763,9 @@
       if (vlibrasButton) {
         vlibrasButton.click();
         live.textContent = "Texto do tutorial selecionado e VLibras acionado.";
+        window.setTimeout(() => {
+          closeTour("Tutorial fechado para exibir o VLibras.");
+        }, 150);
         return;
       }
 

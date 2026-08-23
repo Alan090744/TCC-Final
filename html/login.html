@@ -46,7 +46,7 @@
           no seu setup.
         </h1>
       </section>
-      <section class="login-panel" aria-label="Area de login">
+      <section class="login-panel" data-auth-view="login" aria-label="Area de login">
         <div class="role-switch" aria-label="Escolha o perfil">
           <label for="role-aluno">
             <i class="fa-regular fa-user"></i>
@@ -57,7 +57,7 @@
             Professor
           </label>
         </div>
-        <form class="login-form student-form" action="site.html">
+        <form class="login-form student-form" id="student-login-form" action="site.html">
           <div class="form-heading">
             <h2>Entrar</h2>
             <p>Faça login para acessar os cursos</p>
@@ -95,12 +95,19 @@
             Entrar
           </button>
           <p class="login-feedback" role="status" aria-live="polite"></p>
-          <button class="register-link" type="button" data-open-register>
+          <button class="register-link" type="button" data-open-register aria-controls="student-register-form">
             Não tem conta? Cadastre-se
           </button>
           <p class="access-note">Acesso exclusivo para alunos autorizados.</p>
         </form>
-        <form class="register-form" data-register-form hidden aria-label="Cadastro de aluno">
+        <form
+          class="register-form"
+          id="student-register-form"
+          data-register-form
+          hidden
+          aria-hidden="true"
+          aria-label="Cadastro de aluno"
+        >
           <div class="form-heading">
             <h2>Cadastre-se</h2>
             <p>Crie uma conta de aluno para acessar os cursos</p>
@@ -181,11 +188,11 @@
             Criar conta
           </button>
           <p class="login-feedback" role="status" aria-live="polite"></p>
-          <button class="register-link" type="button" data-close-register>
+          <button class="register-link" type="button" data-close-register aria-controls="student-login-form">
             Já tenho conta
           </button>
         </form>
-        <form class="login-form professor-form" action="site.html">
+        <form class="login-form professor-form" id="teacher-login-form" action="site.html">
           <span class="access-chip">
             <i class="fa-solid fa-shield-halved"></i>
             Acesso Restrito

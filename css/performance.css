@@ -1,5 +1,5 @@
-html.is-low-power *,
-html.prefers-reduced-motion * {
+html.is-low-power *:not([vw]):not([vw] *),
+html.prefers-reduced-motion *:not([vw]):not([vw] *) {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   scroll-behavior: auto !important;

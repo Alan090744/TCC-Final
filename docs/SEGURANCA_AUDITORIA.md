@@ -42,7 +42,7 @@ A nota nao substitui auditoria externa com pentest, mas os pontos apontados na r
 27. O backend em Docker deixou de usar `php -S` e passou para Nginx + PHP-FPM com OPcache.
 28. O token deixou de ser salvo no `localStorage`; login/cadastro agora usam cookie `HttpOnly`, `SameSite=Lax` e `Secure` em producao.
 29. O player protegido deixou de usar `access_token` na URL e passou a usar cookie com `crossOrigin="use-credentials"`.
-30. Scripts e estilos inline foram removidos das paginas HTML principais; a CSP do servidor frontend nao usa mais `unsafe-inline`.
+30. Scripts inline foram removidos das paginas HTML principais; a CSP do servidor frontend nao permite `unsafe-inline` em `script-src`. Para o VLibras funcionar, ha excecao controlada de `unsafe-inline` apenas em `style-src-elem`/`style-src-attr`, alem de `unsafe-eval`, `wasm-unsafe-eval` e `blob:` para o runtime Unity/WebGL do widget oficial.
 31. Upload de video ganhou hook de varredura de malware com `MALWARE_SCAN_ENABLED` e `MALWARE_SCANNER_PATH`.
 32. Foram criados scripts de backup MySQL em PowerShell e Bash: `scripts/backup-mysql.ps1` e `scripts/backup-mysql.sh`.
 33. Foram criados atalhos `.sh` para Linux/Mac: `subir-docker.sh` e `parar-docker.sh`.

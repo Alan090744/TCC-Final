@@ -65,16 +65,77 @@
   z-index: 100009;
 }
 
-[vw].enabled {
-  z-index: 100020 !important;
+div[vw].enabled {
+  bottom: auto !important;
+  display: block !important;
+  left: auto !important;
+  margin: 0 !important;
+  position: fixed !important;
+  right: 18px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  z-index: 2147483645 !important;
 }
 
-[vw-access-button] {
-  z-index: 100021 !important;
+div[vw].enabled.left {
+  left: auto !important;
+  right: 18px !important;
 }
 
-[vw-plugin-wrapper] {
-  z-index: 100022 !important;
+div[vw].active {
+  bottom: auto !important;
+  left: auto !important;
+  margin-top: 0 !important;
+  right: 18px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+}
+
+div[vw] [vw-access-button] {
+  bottom: auto !important;
+  cursor: pointer !important;
+  flex-direction: row-reverse !important;
+  height: 40px !important;
+  left: auto !important;
+  overflow: hidden !important;
+  position: absolute !important;
+  right: 0 !important;
+  top: auto !important;
+  transform: none !important;
+  width: 40px !important;
+}
+
+div[vw] [vw-access-button].active {
+  display: flex !important;
+}
+
+div[vw] [vw-access-button]:hover,
+div[vw] [vw-access-button]:focus-visible {
+  width: 200px !important;
+}
+
+div[vw] [vw-access-button] img {
+  border-radius: 8px !important;
+  max-height: 40px !important;
+}
+
+div[vw] [vw-access-button] .vp-access-button {
+  display: block !important;
+  height: 40px !important;
+  max-height: 40px !important;
+  max-width: 40px !important;
+  width: 40px !important;
+}
+
+div[vw] [vw-access-button] .vp-pop-up {
+  display: block !important;
+  height: 40px !important;
+  min-width: 150px !important;
+  position: absolute !important;
+  right: auto !important;
+  top: auto !important;
+  transform: none !important;
+  width: auto !important;
 }
 
 html.vlibras-unavailable .accessibility-focus-vlibras::after {
@@ -185,6 +246,60 @@ html.vlibras-unavailable .accessibility-focus-vlibras::after {
   padding: 0 12px;
 }
 
+@media (max-width: 900px), (pointer: coarse) {
+  :where(
+    .btn,
+    .filters button,
+    .tabs button,
+    .course-card a,
+    .start,
+    .back,
+    .register-link,
+    .nav-link,
+    .footer a
+  ) {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    min-height: 48px;
+    touch-action: manipulation;
+  }
+
+  :where(.hero-buttons, .filters, .tabs, .footer nav, .accessibility-tour-tools, .accessibility-guide-actions) {
+    gap: max(8px, 0.5rem);
+  }
+
+  .hero-buttons,
+  .filters,
+  .tabs,
+  .footer nav,
+  .accessibility-tour-tools,
+  .accessibility-guide-actions {
+    gap: 10px;
+  }
+
+  .nav-actions,
+  .footer nav {
+    flex-wrap: wrap;
+  }
+
+  :where(.course-card a, .register-link, .start) {
+    width: 100%;
+  }
+
+  .accessibility-guide-close {
+    height: 48px;
+    width: 48px;
+  }
+
+  .accessibility-tour-tools button,
+  .accessibility-guide-actions button {
+    min-height: 48px;
+    padding-inline: 16px;
+    touch-action: manipulation;
+  }
+}
+
 .accessibility-tour-tools button {
   align-items: center;
   display: inline-flex;
@@ -257,6 +372,17 @@ body.account-theme-dark .accessibility-guide-close {
 }
 
 @media (max-width: 620px) {
+  div[vw].enabled,
+  div[vw].enabled.left,
+  div[vw].active {
+    right: 12px !important;
+  }
+
+  div[vw] [vw-access-button]:hover,
+  div[vw] [vw-access-button]:focus-visible {
+    width: min(200px, calc(100vw - 24px)) !important;
+  }
+
   .accessibility-guide-toggle {
     bottom: 12px;
     left: 12px;
@@ -556,9 +682,9 @@ html.cps-a11y-reduced-motion {
   scroll-behavior: auto !important;
 }
 
-html.cps-a11y-reduced-motion *,
-html.cps-a11y-reduced-motion *::before,
-html.cps-a11y-reduced-motion *::after {
+html.cps-a11y-reduced-motion *:not([vw]):not([vw] *),
+html.cps-a11y-reduced-motion *:not([vw]):not([vw] *)::before,
+html.cps-a11y-reduced-motion *:not([vw]):not([vw] *)::after {
   animation: none !important;
   scroll-behavior: auto !important;
   transition: none !important;
@@ -568,4 +694,92 @@ html.cps-a11y-reduced-motion ::view-transition-group(root),
 html.cps-a11y-reduced-motion ::view-transition-old(root),
 html.cps-a11y-reduced-motion ::view-transition-new(root) {
   animation: none !important;
+}
+
+/* Mobile/tablet touch targets: keep tappable controls comfortable without changing desktop layout. */
+@media (max-width: 900px), (pointer: coarse) {
+  .btn,
+  .nav-link,
+  .filters button,
+  .tabs button,
+  .course-card a,
+  .start,
+  .back,
+  .back-link,
+  .register-link,
+  .submit-btn,
+  .footer a,
+  .teacher-tabs a,
+  .new-button,
+  .outline-button,
+  .call-button,
+  .publisher-close,
+  .source-toggle button,
+  .publish-button,
+  .caption-lesson-button,
+  .delete-lesson-button,
+  .answer-form button,
+  .student-question-form button,
+  .player button,
+  .player .lesson-video-control,
+  .player .lesson-video-caption-language-button,
+  .player .lesson-video-caption-language-option,
+  .player .lesson-video-rate-button,
+  .player .lesson-video-rate-option,
+  .lesson-video-rate {
+    align-items: center;
+    justify-content: center;
+    min-height: 48px !important;
+    min-width: 48px !important;
+    touch-action: manipulation;
+  }
+
+  .publisher-close,
+  .caption-lesson-button,
+  .delete-lesson-button,
+  .player .lesson-video-control {
+    min-width: 48px !important;
+  }
+
+  .player .lesson-video-control {
+    height: 48px !important;
+    width: 48px !important;
+  }
+
+  .lesson-video-controls,
+  .hero-buttons,
+  .filters,
+  .tabs,
+  .footer nav,
+  .teacher-tabs,
+  .source-toggle,
+  .lesson-actions,
+  .answer-form,
+  .accessibility-tour-tools,
+  .accessibility-guide-actions {
+    gap: 10px;
+  }
+
+  .lesson-video-controls,
+  .hero-buttons,
+  .filters,
+  .tabs,
+  .footer nav,
+  .teacher-tabs,
+  .lesson-actions,
+  .accessibility-tour-tools,
+  .accessibility-guide-actions {
+    flex-wrap: wrap;
+  }
+
+  .course-card a,
+  .register-link,
+  .start {
+    width: 100%;
+  }
+
+  .accessibility-guide-close {
+    min-height: 48px !important;
+    min-width: 48px !important;
+  }
 }

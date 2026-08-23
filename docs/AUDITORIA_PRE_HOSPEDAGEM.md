@@ -204,12 +204,36 @@ Correcao aplicada:
 - `scripts/secure-static-server.js` passou a permitir `cdn.jsdelivr.net` em
   `script-src`, `style-src`, `img-src`, `font-src`, `media-src` e
   `connect-src`.
-- Scripts e estilos inline foram removidos das paginas HTML principais.
-- A CSP nao usa mais `unsafe-inline`.
+- Scripts inline foram removidos das paginas HTML principais.
+- A CSP nao usa `unsafe-inline` em `script-src`.
+- Em 22/08/2026, foi adicionada excecao controlada de `unsafe-inline` apenas em
+  `style-src-elem` e `style-src-attr`, porque o widget oficial do VLibras injeta
+  folhas de estilo dinamicamente. Sem essa excecao, o painel abre sem CSS e
+  aparece como HTML cru sobre a pagina.
+- Em 22/08/2026, a CSP tambem passou a permitir `unsafe-eval` e
+  `wasm-unsafe-eval` em `script-src`, necessario para o runtime
+  Unity/WebAssembly usado pelo painel oficial do VLibras. A regra nao libera
+  `unsafe-inline` para scripts; `unsafe-eval` ficou documentado como excecao de
+  compatibilidade desse widget externo.
+- Em 22/08/2026, `blob:` foi liberado em `script-src` para permitir os scripts
+  temporarios gerados pelo runtime Unity/WebGL do VLibras. A permissao fica
+  documentada porque e especifica para esse widget externo, sem abrir scripts
+  inline.
 - `js/vlibras-accessibility.js` ganhou carregamento reserva direto pelo CDN
   oficial usado no redirecionamento.
-- `css/accessibility.css` posiciona o botao do VLibras acima do botao de
-  tutorial para evitar sobreposicao.
+- Em 22/08/2026, a ordem foi ajustada para usar o CDN como origem principal do
+  app e do script (`appUrl` e `scriptUrl`), mantendo `vlibras.gov.br` como
+  fallback. Isso evita que o script carregue pelo CDN, mas o runtime Unity tente
+  buscar arquivos grandes no dominio do governo quando ele estiver instavel.
+- `css/accessibility.css` posiciona o botao do VLibras no centro direito da tela,
+  mas preserva o layout oficial do widget para evitar conflito com botao,
+  banner e painel.
+- O tutorial fecha automaticamente quando o usuario usa "Traduzir em Libras",
+  evitando sobreposicao visual entre o painel do tutorial e o painel oficial do
+  VLibras.
+- `css/performance.css` e `css/accessibility.css` nao aplicam reducao global de
+  animacoes/transicoes dentro de `[vw]`, para nao interromper o carregamento do
+  Unity/WebGL do VLibras.
 
 ### 8. `innerHTML` no frontend
 

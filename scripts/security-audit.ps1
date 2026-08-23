@@ -68,9 +68,14 @@ $Checks = @(
         Passed = (Read-ProjectFile "php\.env.example") -match "ALLOW_EXTERNAL_VIDEO_URLS=false"
     },
     @{
-        Name = "CSP presente no servidor frontend sem unsafe-inline"
+        Name = "CSP presente no frontend sem script inline"
         Weight = 6
-        Passed = (Read-ProjectFile "scripts\secure-static-server.js") -match "Content-Security-Policy" -and (Read-ProjectFile "scripts\secure-static-server.js") -notmatch "unsafe-inline"
+        Passed = (Read-ProjectFile "scripts\secure-static-server.js") -match "Content-Security-Policy" -and (Read-ProjectFile "scripts\secure-static-server.js") -notmatch "script-src[^`r`n]*unsafe-inline"
+    },
+    @{
+        Name = "VLibras isolado das otimizacoes globais de movimento"
+        Weight = 4
+        Passed = (Read-ProjectFile "css\performance.css") -match "\[vw\]" -and (Read-ProjectFile "css\accessibility.css") -match "\[vw\]"
     },
     @{
         Name = "Relatorio de auditoria documentado"

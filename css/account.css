@@ -798,13 +798,13 @@ body.account-theme-dark .photo-secondary:hover {
   }
 
   .account-avatar-button {
-    height: 42px;
-    width: 42px;
+    height: 48px;
+    width: 48px;
   }
 
   .account-panel {
     border-radius: 14px;
-    top: 50px;
+    top: 56px;
     width: min(300px, calc(100vw - 20px));
   }
 
@@ -814,6 +814,40 @@ body.account-theme-dark .photo-secondary:hover {
 
   .crop-stage {
     width: min(220px, calc(100vw - 78px));
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .account-avatar-button,
+  .account-back,
+  .profile-avatar-button,
+  .photo-icon-button {
+    min-height: 48px !important;
+    min-width: 48px !important;
+    touch-action: manipulation;
+  }
+
+  .account-menu {
+    gap: 6px;
+  }
+
+  .account-menu button,
+  .account-menu a,
+  .photo-primary,
+  .photo-secondary,
+  .account-save,
+  .settings-row,
+  .theme-option,
+  .accessibility-option,
+  .accessibility-scale-control select {
+    min-height: 48px !important;
+    touch-action: manipulation;
+  }
+
+  .photo-actions,
+  .theme-options,
+  .accessibility-options {
+    gap: 10px;
   }
 }
 

@@ -203,22 +203,32 @@ input {
   width: min(100%, 384px);
 }
 
+.login-panel [hidden] {
+  display: none !important;
+}
+
 #role-aluno:checked ~ .login-panel .student-form,
 #role-professor:checked ~ .login-panel .professor-form {
   display: block;
 }
 
+.login-panel[data-auth-view="login"] .register-form,
 .login-panel.register-open .role-switch,
 .login-panel.register-open .student-form,
-.login-panel.register-open .professor-form {
-  display: none;
+.login-panel.register-open .professor-form,
+.login-panel[data-auth-view="register"] .role-switch,
+.login-panel[data-auth-view="register"] .student-form,
+.login-panel[data-auth-view="register"] .professor-form {
+  display: none !important;
 }
 
-.login-panel.register-open .register-form {
-  display: block;
+.login-panel.register-open .register-form:not([hidden]),
+.login-panel[data-auth-view="register"] .register-form:not([hidden]) {
+  display: block !important;
 }
 
-.login-panel.register-open {
+.login-panel.register-open,
+.login-panel[data-auth-view="register"] {
   justify-content: flex-start;
 }
 
@@ -399,15 +409,17 @@ input {
 }
 
 .register-link {
+  align-items: center;
   background: transparent;
   border: 0;
   color: rgba(255, 255, 255, 0.84);
   cursor: pointer;
-  display: block;
+  display: inline-flex;
   font-size: 13px;
   font-weight: 800;
+  justify-content: center;
   margin-top: 16px;
-  min-height: 32px;
+  min-height: 48px;
   text-align: center;
   text-decoration: underline;
   text-underline-offset: 4px;
