@@ -70,11 +70,16 @@ div[vw].enabled {
   display: block !important;
   left: auto !important;
   margin: 0 !important;
+  pointer-events: auto !important;
   position: fixed !important;
   right: 18px !important;
   top: 50% !important;
   transform: translateY(-50%) !important;
   z-index: 2147483645 !important;
+}
+
+div[vw].enabled * {
+  pointer-events: auto !important;
 }
 
 div[vw].enabled.left {
@@ -103,6 +108,14 @@ div[vw] [vw-access-button] {
   top: auto !important;
   transform: none !important;
   width: 40px !important;
+}
+
+div[vw] #vlibras-button {
+  cursor: pointer !important;
+}
+
+div[vw] [vw-plugin-wrapper] {
+  pointer-events: auto !important;
 }
 
 div[vw] [vw-access-button].active {

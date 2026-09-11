@@ -76,20 +76,33 @@
               required
             />
           </label>
-          <label class="field">
-            <span>
+          <div class="field">
+            <label class="field-label" for="student-password">
               <i class="fa-solid fa-lock"></i>
               Senha
+            </label>
+            <span class="password-control">
+              <input
+                id="student-password"
+                type="password"
+                name="senha"
+                placeholder="••••••••"
+                autocomplete="current-password"
+                maxlength="128"
+                required
+              />
+              <button
+                class="password-toggle"
+                type="button"
+                data-password-toggle
+                aria-controls="student-password"
+                aria-label="Mostrar senha"
+                title="Mostrar senha"
+              >
+                <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+              </button>
             </span>
-            <input
-              type="password"
-              name="senha"
-              placeholder="••••••••"
-              autocomplete="current-password"
-              maxlength="128"
-              required
-            />
-          </label>
+          </div>
           <button type="submit" class="submit-btn">
             <i class="fa-solid fa-arrow-right-to-bracket"></i>
             Entrar
@@ -153,36 +166,62 @@
               required
             />
           </label>
-          <label class="field">
-            <span>
+          <div class="field">
+            <label class="field-label" for="register-password">
               <i class="fa-solid fa-lock"></i>
               Senha
+            </label>
+            <span class="password-control">
+              <input
+                id="register-password"
+                type="password"
+                name="senha"
+                placeholder="Mínimo 4 caracteres"
+                autocomplete="new-password"
+                maxlength="128"
+                minlength="4"
+                required
+              />
+              <button
+                class="password-toggle"
+                type="button"
+                data-password-toggle
+                aria-controls="register-password"
+                aria-label="Mostrar senha"
+                title="Mostrar senha"
+              >
+                <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+              </button>
             </span>
-            <input
-              type="password"
-              name="senha"
-              placeholder="Mínimo 4 caracteres"
-              autocomplete="new-password"
-              maxlength="128"
-              minlength="4"
-              required
-            />
-          </label>
-          <label class="field">
-            <span>
+          </div>
+          <div class="field">
+            <label class="field-label" for="register-password-confirm">
               <i class="fa-solid fa-lock"></i>
               Confirmar senha
+            </label>
+            <span class="password-control">
+              <input
+                id="register-password-confirm"
+                type="password"
+                name="confirmar_senha"
+                placeholder="Repita sua senha"
+                autocomplete="new-password"
+                maxlength="128"
+                minlength="4"
+                required
+              />
+              <button
+                class="password-toggle"
+                type="button"
+                data-password-toggle
+                aria-controls="register-password-confirm"
+                aria-label="Mostrar senha"
+                title="Mostrar senha"
+              >
+                <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+              </button>
             </span>
-            <input
-              type="password"
-              name="confirmar_senha"
-              placeholder="Repita sua senha"
-              autocomplete="new-password"
-              maxlength="128"
-              minlength="4"
-              required
-            />
-          </label>
+          </div>
           <button type="submit" class="submit-btn">
             <i class="fa-solid fa-user-plus"></i>
             Criar conta
@@ -215,20 +254,33 @@
               required
             />
           </label>
-          <label class="field">
-            <span>
+          <div class="field">
+            <label class="field-label" for="teacher-password">
               <i class="fa-solid fa-lock"></i>
               Senha
+            </label>
+            <span class="password-control">
+              <input
+                id="teacher-password"
+                type="password"
+                name="senha"
+                placeholder="••••••••"
+                autocomplete="current-password"
+                maxlength="128"
+                required
+              />
+              <button
+                class="password-toggle"
+                type="button"
+                data-password-toggle
+                aria-controls="teacher-password"
+                aria-label="Mostrar senha"
+                title="Mostrar senha"
+              >
+                <i class="fa-solid fa-eye-slash" aria-hidden="true"></i>
+              </button>
             </span>
-            <input
-              type="password"
-              name="senha"
-              placeholder="••••••••"
-              autocomplete="current-password"
-              maxlength="128"
-              required
-            />
-          </label>
+          </div>
           <button type="submit" class="submit-btn">
             <i class="fa-solid fa-graduation-cap"></i>
             Entrar como Professor
@@ -240,6 +292,7 @@
         </form>
       </section>
     </main>
+    <script src="../js/runtime-config.js"></script>
     <script src="../js/validation.js"></script>
     <script src="../js/session.js"></script>
     <script src="../js/login.js"></script>

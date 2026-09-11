@@ -1,13 +1,13 @@
 (function () {
   const VLibrasSources = [
     {
-      appUrl: "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app",
-      scriptUrl:
-        "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510",
+      appUrl: "https://vlibras.gov.br/app",
+      scriptUrl: "https://vlibras.gov.br/app/vlibras-plugin.js",
     },
     {
       appUrl: "https://vlibras.gov.br/app",
-      scriptUrl: "https://vlibras.gov.br/app/vlibras-plugin.js",
+      scriptUrl:
+        "https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/vlibras-portal@sgd/app/vlibras-plugin.js?v=20260510",
     },
   ];
   const TutorialSeenPrefix = "cpsInteractiveTutorialSeenV2:";
@@ -463,6 +463,42 @@
     initVLibras(source);
   }
 
+  function dispatchActivation(element) {
+    const eventOptions = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+    };
+
+    ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].forEach((eventName) => {
+      try {
+        element.dispatchEvent(new MouseEvent(eventName, eventOptions));
+      } catch (error) {
+        element.dispatchEvent(new Event(eventName, { bubbles: true, cancelable: true }));
+      }
+    });
+  }
+
+  function activateVLibrasButton() {
+    const button =
+      document.querySelector("#vlibras-button") ||
+      document.querySelector("[vw-access-button] button") ||
+      document.querySelector("[vw-access-button]");
+
+    if (!button) {
+      return false;
+    }
+
+    if (typeof button.click === "function") {
+      button.click();
+    } else {
+      dispatchActivation(button);
+    }
+
+    return true;
+  }
+
   function isVisible(element) {
     if (!element) {
       return false;
@@ -759,9 +795,7 @@
         return;
       }
 
-      const vlibrasButton = document.querySelector("[vw-access-button]");
-      if (vlibrasButton) {
-        vlibrasButton.click();
+      if (activateVLibrasButton()) {
         live.textContent = "Texto do tutorial selecionado e VLibras acionado.";
         window.setTimeout(() => {
           closeTour("Tutorial fechado para exibir o VLibras.");

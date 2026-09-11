@@ -166,6 +166,21 @@ function createQuota(limit) {
   };
 }
 
+async function runLimited(items, limit, task) {
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < items.length) {
+        const item = items[cursor];
+        cursor += 1;
+        await task(item);
+      }
+    }),
+  );
+}
+
 function createMetrics() {
   return {
     startedAt: new Date().toISOString(),
@@ -393,6 +408,45 @@ async function cleanupStressLessons(config, metrics, teacher) {
   }
 }
 
+async function cleanupStressTickets(config, metrics, teacher) {
+  const ticketIds = [];
+
+  for (let page = 1; page <= 80; page += 1) {
+    const tickets = await apiRequest(
+      config,
+      metrics,
+      "setup_list_support_tickets",
+      `/teaching/support-tickets/?limit=100&page=${page}`,
+      { cookieJar: teacher.cookieJar },
+    );
+    const results = tickets.results || [];
+
+    for (const ticket of results) {
+      if (String(ticket.subject || "").startsWith("Stress duvida ")) {
+        ticketIds.push(Number(ticket.id));
+      }
+    }
+
+    if (results.length < 100) {
+      break;
+    }
+  }
+
+  await runLimited(ticketIds.filter(Boolean), 12, (ticketId) =>
+    apiRequest(config, metrics, "setup_delete_support_ticket", `/teaching/support-tickets/${ticketId}/`, {
+      method: "DELETE",
+      cookieJar: teacher.cookieJar,
+    }),
+  );
+
+  return ticketIds.length;
+}
+
+async function cleanupStressArtifacts(config, metrics, teacher) {
+  await cleanupStressLessons(config, metrics, teacher);
+  return cleanupStressTickets(config, metrics, teacher);
+}
+
 async function createSupportTicket(config, metrics, context, label, contentPrefix) {
   const ticket = await apiRequest(config, metrics, label, "/teaching/support-tickets/", {
     method: "POST",
@@ -488,7 +542,7 @@ async function prepareScenario(config, metrics) {
     },
   };
 
-  await cleanupStressLessons(config, metrics, teacher);
+  await cleanupStressArtifacts(config, metrics, teacher);
 
   if (config.includeVideo) {
     const lesson = await uploadVideoLesson(config, metrics, context, `Stress video base ${runId}`, "setup_create_video");
@@ -875,26 +929,41 @@ function printSummary(summary) {
 async function main() {
   const config = parseArgs(process.argv.slice(2));
   const setupMetrics = createMetrics();
+  let context = null;
+
   console.log(`Preparando stress em ${config.apiBase} com ${config.users} usuarios virtuais...`);
-  const setupStart = performance.now();
-  const context = await prepareScenario(config, setupMetrics);
-  const setupMs = performance.now() - setupStart;
-  console.log(`Cenario pronto em ${setupMs.toFixed(0)}ms. Iniciando carga completa...`);
+  try {
+    const setupStart = performance.now();
+    context = await prepareScenario(config, setupMetrics);
+    const setupMs = performance.now() - setupStart;
+    console.log(`Cenario pronto em ${setupMs.toFixed(0)}ms. Iniciando carga completa...`);
 
-  const metrics = createMetrics();
-  const start = performance.now();
-  const endTime = start + (config.rampSeconds + config.durationSeconds) * 1000;
+    const metrics = createMetrics();
+    const start = performance.now();
+    const endTime = start + (config.rampSeconds + config.durationSeconds) * 1000;
 
-  await Promise.all(
-    Array.from({ length: config.users }, (_, index) => worker(config, metrics, context, index, endTime)),
-  );
+    await Promise.all(
+      Array.from({ length: config.users }, (_, index) => worker(config, metrics, context, index, endTime)),
+    );
 
-  const elapsedSeconds = (performance.now() - start) / 1000;
-  const summary = summarize(metrics, elapsedSeconds, config, context);
-  printSummary(summary);
+    const elapsedSeconds = (performance.now() - start) / 1000;
+    const summary = summarize(metrics, elapsedSeconds, config, context);
+    printSummary(summary);
 
-  if (summary.successRate < 95 || summary.latencyMs.p95 > config.timeoutMs * 0.9) {
-    process.exitCode = 1;
+    if (summary.successRate < 95 || summary.latencyMs.p95 > config.timeoutMs * 0.9) {
+      process.exitCode = 1;
+    }
+  } finally {
+    if (context?.teacher) {
+      try {
+        await delay(Math.min(5000, Math.floor(config.timeoutMs / 2)));
+        const cleanupMetrics = createMetrics();
+        const removedTickets = await cleanupStressArtifacts(config, cleanupMetrics, context.teacher);
+        console.log(`Limpeza de stress: ${removedTickets} duvidas e aulas de teste removidas.`);
+      } catch (error) {
+        console.warn(`Aviso: limpeza final de stress falhou: ${error.message}`);
+      }
+    }
   }
 }
 

@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+BACKEND_LISTEN_PORT="${PORT:-${BACKEND_PORT:-8020}}"
+
 echo "Aguardando MySQL em ${DB_HOST:-mysql}:${DB_PORT:-3306}..."
 
 attempt=1
@@ -34,11 +36,12 @@ fi
 mkdir -p /app/php/storage/private/videos
 chown -R www-data:www-data /app/php/storage
 chown -R www-data:www-data /var/lib/nginx /var/log/nginx /run/nginx
+sed -i "s/listen 8020;/listen ${BACKEND_LISTEN_PORT};/" /etc/nginx/nginx.conf
 
 echo "Preparando banco e tabelas..."
 php /app/php/setup-database.php
 chown -R www-data:www-data /app/php/storage
 
-echo "Backend PHP-FPM + Nginx em http://127.0.0.1:8020/api/docs/"
+echo "Backend PHP-FPM + Nginx escutando na porta ${BACKEND_LISTEN_PORT}."
 php-fpm -D
 exec nginx -g 'daemon off;'

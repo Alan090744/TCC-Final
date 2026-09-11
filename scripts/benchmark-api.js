@@ -569,24 +569,38 @@ function printSummary(summary) {
 async function main() {
   const config = parseArgs(process.argv.slice(2));
   const setupMetrics = createMetrics();
+  let context = null;
+
   console.log(`Preparando benchmark em ${config.apiBase} com ${config.users} usuarios virtuais...`);
-  const setupStart = performance.now();
-  const context = await prepareScenario(config, setupMetrics);
-  const setupMs = performance.now() - setupStart;
-  console.log(`Cenario pronto em ${setupMs.toFixed(0)}ms. Iniciando carga...`);
+  try {
+    const setupStart = performance.now();
+    context = await prepareScenario(config, setupMetrics);
+    const setupMs = performance.now() - setupStart;
+    console.log(`Cenario pronto em ${setupMs.toFixed(0)}ms. Iniciando carga...`);
 
-  const metrics = createMetrics();
-  const start = performance.now();
-  const endTime = start + (config.rampSeconds + config.durationSeconds) * 1000;
-  await Promise.all(
-    Array.from({ length: config.users }, (_, index) => worker(config, metrics, context, index, endTime)),
-  );
-  const elapsedSeconds = (performance.now() - start) / 1000;
-  const summary = summarize(metrics, elapsedSeconds, config);
-  printSummary(summary);
+    const metrics = createMetrics();
+    const start = performance.now();
+    const endTime = start + (config.rampSeconds + config.durationSeconds) * 1000;
+    await Promise.all(
+      Array.from({ length: config.users }, (_, index) => worker(config, metrics, context, index, endTime)),
+    );
+    const elapsedSeconds = (performance.now() - start) / 1000;
+    const summary = summarize(metrics, elapsedSeconds, config);
+    printSummary(summary);
 
-  if (summary.successRate < 95 || summary.latencyMs.p95 > config.timeoutMs * 0.8) {
-    process.exitCode = 1;
+    if (summary.successRate < 95 || summary.latencyMs.p95 > config.timeoutMs * 0.8) {
+      process.exitCode = 1;
+    }
+  } finally {
+    if (context?.teacher) {
+      try {
+        const cleanupMetrics = createMetrics();
+        await cleanupBenchmarkLessons(config, cleanupMetrics, context.teacher);
+        console.log("Limpeza de benchmark: aulas de teste removidas.");
+      } catch (error) {
+        console.warn(`Aviso: limpeza final de benchmark falhou: ${error.message}`);
+      }
+    }
   }
 }
 

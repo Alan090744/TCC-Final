@@ -1894,6 +1894,22 @@ function cps_support_routes(PDO $pdo, string $method, array $segments): void
         cps_send_json(cps_support_message($pdo, $messageId), 201);
     }
 
+    if ($id > 0 && count($segments) === 1 && $method === 'DELETE') {
+        $auth = cps_require_user($pdo);
+        $ticket = cps_support_ticket_row($pdo, $id);
+
+        if (!$ticket) {
+            cps_error('Chamado nao encontrado.', 404);
+        }
+
+        if (!cps_can_access_ticket($pdo, $ticket, $auth['user'])) {
+            cps_error('Voce nao tem acesso a este chamado.', 403);
+        }
+
+        $pdo->prepare('DELETE FROM support_tickets WHERE id = ?')->execute([$id]);
+        cps_send_json(['deleted' => true]);
+    }
+
     cps_error('Metodo de suporte nao permitido.', 405);
 }
 
@@ -2967,11 +2983,20 @@ function cps_update_progress(PDO $pdo, int $lessonId): void
     $watched = isset($payload['watched_seconds']) ? max(0, (int)$payload['watched_seconds']) : 0;
     $completed = array_key_exists('completed', $payload) ? (bool)$payload['completed'] : false;
     $completedAt = $completed ? date('Y-m-d H:i:s') : null;
-    $progress = cps_retry_db(function () use ($pdo, $enrollment, $lessonId, $watched, $completed, $completedAt) {
-        $pdo->prepare('INSERT INTO lesson_progress (enrollment_id, lesson_id, watched_seconds, completed, completed_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE watched_seconds = GREATEST(watched_seconds, VALUES(watched_seconds)), completed = VALUES(completed), completed_at = VALUES(completed_at)')
-            ->execute([$enrollment['id'], $lessonId, $watched, $completed ? 1 : 0, $completedAt]);
-        return cps_fetch_one($pdo, 'SELECT * FROM lesson_progress WHERE enrollment_id = ? AND lesson_id = ?', [$enrollment['id'], $lessonId]);
-    });
+
+    try {
+        $progress = cps_retry_db(function () use ($pdo, $enrollment, $lessonId, $watched, $completed, $completedAt) {
+            $pdo->prepare('INSERT INTO lesson_progress (enrollment_id, lesson_id, watched_seconds, completed, completed_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE watched_seconds = GREATEST(watched_seconds, VALUES(watched_seconds)), completed = VALUES(completed), completed_at = VALUES(completed_at)')
+                ->execute([$enrollment['id'], $lessonId, $watched, $completed ? 1 : 0, $completedAt]);
+            return cps_fetch_one($pdo, 'SELECT * FROM lesson_progress WHERE enrollment_id = ? AND lesson_id = ?', [$enrollment['id'], $lessonId]);
+        });
+    } catch (PDOException $error) {
+        if ((string)$error->getCode() === '23000' && str_contains($error->getMessage(), 'fk_progress_lesson')) {
+            cps_error('A aula foi removida antes de registrar o progresso. Atualize a pagina.', 409);
+        }
+
+        throw $error;
+    }
 
     if (!$progress) {
         cps_error('O progresso foi gravado, mas nao pode ser carregado.', 500);

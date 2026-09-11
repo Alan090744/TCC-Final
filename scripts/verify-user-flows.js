@@ -226,6 +226,19 @@ async function publishEncryptedVideo(teacher, student, course) {
   return lesson;
 }
 
+async function deletePublishedLesson(teacher, lesson) {
+  if (!lesson?.id) {
+    return false;
+  }
+
+  await request(`/learning/lessons/${encodeURIComponent(lesson.id)}/`, {
+    method: "DELETE",
+    cookieJar: teacher.cookieJar,
+  });
+
+  return true;
+}
+
 async function verifySupportFlow(teacher, student, course) {
   const now = new Date().toISOString();
   const subject = `Duvida automatizada ${now}`;
@@ -317,32 +330,50 @@ async function verifyAssessmentFlow(teacher, student, course) {
 }
 
 async function main() {
-  await checkFrontend();
-  const teacher = await login(teacherCredentials, "teacher");
-  const student = await login(studentCredentials, "student");
-  await registerStudent();
-  const courses = await request("/learning/courses/");
-  const course =
-    courses.results.find((item) => item.title === "HTML & CSS Completo") || courses.results[0];
+  let teacher;
+  let lesson;
+  let testLessonDeleted = false;
 
-  assert(course, "Nenhum curso publicado foi encontrado.");
+  try {
+    await checkFrontend();
+    teacher = await login(teacherCredentials, "teacher");
+    const student = await login(studentCredentials, "student");
+    await registerStudent();
+    const courses = await request("/learning/courses/");
+    const course =
+      courses.results.find((item) => item.title === "HTML & CSS Completo") || courses.results[0];
 
-  const lesson = await publishEncryptedVideo(teacher, student, course);
-  await request(`/learning/lessons/${lesson.id}/progress/`, {
-    method: "PUT",
-    cookieJar: student.cookieJar,
-    body: { watched_seconds: 30, completed: true },
-  });
-  await verifySupportFlow(teacher, student, course);
-  await verifyAssessmentFlow(teacher, student, course);
+    assert(course, "Nenhum curso publicado foi encontrado.");
 
-  console.log("OK frontend ativo");
-  console.log("OK login professor/aluno");
-  console.log("OK cadastro publico cria aluno e permite login");
-  console.log("OK video publicado, protegido, acessivel por aluno matriculado e com suporte a HTTP Range");
-  console.log("OK progresso da aula salvo");
-  console.log("OK duvida do aluno respondida pelo professor");
-  console.log("OK nota, status e feedback salvos no MySQL e visiveis para aluno/professor");
+    lesson = await publishEncryptedVideo(teacher, student, course);
+    await request(`/learning/lessons/${lesson.id}/progress/`, {
+      method: "PUT",
+      cookieJar: student.cookieJar,
+      body: { watched_seconds: 30, completed: true },
+    });
+    await verifySupportFlow(teacher, student, course);
+    await verifyAssessmentFlow(teacher, student, course);
+
+    console.log("OK frontend ativo");
+    console.log("OK login professor/aluno");
+    console.log("OK cadastro publico cria aluno e permite login");
+    console.log("OK video publicado, protegido, acessivel por aluno matriculado e com suporte a HTTP Range");
+    console.log("OK progresso da aula salvo");
+    console.log("OK duvida do aluno respondida pelo professor");
+    console.log("OK nota, status e feedback salvos no MySQL e visiveis para aluno/professor");
+  } finally {
+    if (teacher && lesson?.id) {
+      try {
+        testLessonDeleted = await deletePublishedLesson(teacher, lesson);
+      } catch (error) {
+        console.error(`AVISO: nao foi possivel remover a aula de teste ${lesson.id}: ${error.message}`);
+      }
+    }
+  }
+
+  if (testLessonDeleted) {
+    console.log("OK video/aula de teste removido apos validacao");
+  }
 }
 
 main().catch((error) => {

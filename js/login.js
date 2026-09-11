@@ -258,6 +258,29 @@
     activeLoginForm?.querySelector("input")?.focus();
   }
 
+  function initPasswordToggles() {
+    document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+      const control = button.closest(".password-control");
+      const input = control?.querySelector("input");
+      const icon = button.querySelector("i");
+
+      if (!input || !icon) {
+        return;
+      }
+
+      button.addEventListener("click", () => {
+        const shouldShow = input.type === "password";
+
+        input.type = shouldShow ? "text" : "password";
+        icon.classList.toggle("fa-eye", shouldShow);
+        icon.classList.toggle("fa-eye-slash", !shouldShow);
+        button.setAttribute("aria-label", shouldShow ? "Ocultar senha" : "Mostrar senha");
+        button.setAttribute("title", shouldShow ? "Ocultar senha" : "Mostrar senha");
+        input.focus();
+      });
+    });
+  }
+
   forms.forEach((form) => {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -266,7 +289,7 @@
       const expectedRole = isProfessor ? "teacher" : "student";
       const profile = isProfessor ? "Professor" : "Aluno";
       const emailInput = form.querySelector('input[type="email"]');
-      const passwordInput = form.querySelector('input[type="password"]');
+      const passwordInput = form.querySelector('input[name="senha"]');
       const submitButton = form.querySelector(".submit-btn");
       let email = emailInput ? emailInput.value.trim() : "";
       let password = passwordInput ? passwordInput.value : "";
@@ -323,6 +346,8 @@
   [roleAluno, roleProfessor].forEach((radio) => {
     radio && radio.addEventListener("change", closeRegister);
   });
+
+  initPasswordToggles();
 
   registerForm &&
     registerForm.addEventListener("submit", async (event) => {

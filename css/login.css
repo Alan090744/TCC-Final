@@ -278,7 +278,8 @@ input {
   margin-bottom: 18px;
 }
 
-.field > span {
+.field > span:not(.password-control),
+.field-label {
   align-items: center;
   color: #aaa;
   display: inline-flex;
@@ -302,6 +303,47 @@ input {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
   width: 100%;
+}
+
+.password-control {
+  display: block;
+  position: relative;
+}
+
+.password-control input {
+  padding-right: 58px;
+}
+
+.password-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.68);
+  cursor: pointer;
+  display: inline-flex;
+  height: 48px;
+  justify-content: center;
+  min-width: 48px;
+  padding: 0;
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.password-toggle:hover,
+.password-toggle:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  outline: 0;
+}
+
+.password-toggle i {
+  pointer-events: none;
 }
 
 .field input::placeholder {

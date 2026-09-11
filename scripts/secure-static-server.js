@@ -3,8 +3,16 @@ const fs = require("fs");
 const path = require("path");
 
 const HOST = process.env.FRONTEND_HOST || "127.0.0.1";
-const PORT = Number(process.env.FRONTEND_PORT || 5520);
+const PORT = Number(process.env.FRONTEND_PORT || process.env.PORT || 5520);
 const ROOT = path.resolve(__dirname, "..");
+const API_BASE = process.env.CPS_API_BASE || "";
+let API_ORIGIN = "";
+
+try {
+  API_ORIGIN = API_BASE ? new URL(API_BASE).origin : "";
+} catch (error) {
+  API_ORIGIN = "";
+}
 const ALLOWED_TOP_LEVEL = new Set(["html", "css", "js", "assets", "videos", "vendor"]);
 const ALLOWED_ROOT_FILES = new Set(["index.html"]);
 const HTML_ROOT_ALIASES = new Set([
@@ -44,6 +52,12 @@ function send(response, status, body, headers = {}) {
 }
 
 function securityHeaders(contentType) {
+  const apiOrigins = [
+    "http://127.0.0.1:8020",
+    "http://localhost:8020",
+    API_ORIGIN,
+  ].filter(Boolean);
+
   return {
     "Content-Type": contentType,
     "Cache-Control": "no-store",
@@ -58,10 +72,11 @@ function securityHeaders(contentType) {
       "style-src-attr 'unsafe-inline'",
       "img-src 'self' data: https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net",
       "font-src 'self' https://fonts.gstatic.com https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net",
-      "media-src 'self' http://127.0.0.1:8020 http://localhost:8020 https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net blob:",
-      "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vlibras.gov.br https://*.vlibras.gov.br",
-      "connect-src 'self' http://127.0.0.1:8020 http://localhost:8020 https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net",
-      "worker-src 'self' blob:",
+      `media-src 'self' ${apiOrigins.join(" ")} https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net blob:`,
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net blob:",
+      "child-src https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net blob:",
+      `connect-src 'self' ${apiOrigins.join(" ")} https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net`,
+      "worker-src 'self' https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net blob:",
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
@@ -107,6 +122,20 @@ function requestedFile(urlPath) {
 const server = http.createServer((request, response) => {
   if (!["GET", "HEAD"].includes(request.method)) {
     send(response, 405, "Metodo nao permitido.");
+    return;
+  }
+
+  const requestPath = (request.url || "/").split("?")[0];
+
+  if (requestPath === "/js/runtime-config.js") {
+    response.writeHead(200, securityHeaders("application/javascript; charset=UTF-8"));
+
+    if (request.method === "HEAD") {
+      response.end();
+      return;
+    }
+
+    response.end(`window.CPS_API_BASE = ${JSON.stringify(API_BASE)};\n`);
     return;
   }
 
