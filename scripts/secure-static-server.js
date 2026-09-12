@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 const HOST = process.env.FRONTEND_HOST || "127.0.0.1";
-const PORT = Number(process.env.FRONTEND_PORT || process.env.PORT || 5520);
+const PORT = Number(process.env.PORT || process.env.FRONTEND_PORT || 5520);
 const ROOT = path.resolve(__dirname, "..");
 const API_BASE = process.env.CPS_API_BASE || "";
 let API_ORIGIN = "";
