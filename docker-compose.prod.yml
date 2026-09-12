@@ -54,15 +54,15 @@ services:
     restart: unless-stopped
     command: ["mysqld", "--max-connections=900", "--innodb-lock-wait-timeout=10"]
     environment:
-      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:-root_local_2026}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?configure DB_ROOT_PASSWORD in .env.production}"
       MYSQL_ROOT_HOST: "%"
       MYSQL_DATABASE: "${DB_DATABASE:-cps_academy}"
       MYSQL_USER: "${DB_USERNAME:-cps_academy}"
-      MYSQL_PASSWORD: "${DB_PASSWORD:-cps_academy_2026}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?configure DB_PASSWORD in .env.production}"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-root_local_2026}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:?configure DB_ROOT_PASSWORD in .env.production}"]
       interval: 10s
       timeout: 5s
       retries: 12
