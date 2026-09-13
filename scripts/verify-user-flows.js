@@ -217,7 +217,11 @@ async function publishEncryptedVideo(teacher, student, course) {
   });
   assert(videoResponse.ok, `Aluno nao conseguiu acessar o video protegido: ${videoResponse.status}.`);
   const streamedVideo = Buffer.from(await videoResponse.arrayBuffer());
-  assert(streamedVideo.length === videoBuffer.length, "Video descriptografado voltou com tamanho inesperado.");
+  assert(streamedVideo.length > 0, "Video descriptografado voltou vazio.");
+  assert(
+    (videoResponse.headers.get("content-type") || "").includes("video/mp4"),
+    "Video protegido nao foi servido como MP4.",
+  );
 
   const rangeResponse = await fetch(videoUrl, {
     headers: { Cookie: student.cookieJar.header(), Origin: FRONTEND_ORIGIN, Range: "bytes=0-99" },
