@@ -42,6 +42,43 @@
     } catch (error) {}
   }
 
+  function loginProfile(profile) {
+    return profile === "Professor" || profile === "teacher" ? "professor" : "aluno";
+  }
+
+  function currentPageTarget() {
+    const pageName = window.location.pathname.split("/").pop() || "site.html";
+
+    if (!/^[a-z0-9-]+\.html$/i.test(pageName)) {
+      return "";
+    }
+
+    return `${pageName}${window.location.search || ""}`;
+  }
+
+  function redirectToLogin(profile) {
+    if (/\/login\.html$/i.test(window.location.pathname)) {
+      return;
+    }
+
+    const params = new URLSearchParams({ perfil: loginProfile(profile) });
+    const next = currentPageTarget();
+
+    if (next && !/^login\.html/i.test(next)) {
+      params.set("next", next);
+    }
+
+    window.location.replace(`login.html?${params.toString()}`);
+  }
+
+  function expireSession(profile) {
+    const session = readSession();
+    delete session.apiUser;
+    session.isLoggedIn = false;
+    writeSession(session);
+    redirectToLogin(profile || session.profile || "Aluno");
+  }
+
   function normalizeText(value) {
     return (value || "")
       .trim()
@@ -116,10 +153,7 @@
     });
 
     if (response.status === 401 && requiresAuth) {
-      const session = readSession();
-      delete session.apiUser;
-      session.isLoggedIn = false;
-      writeSession(session);
+      expireSession(config.profile);
       throw new Error("Sessao expirada. Faca login novamente.");
     }
 
@@ -143,6 +177,31 @@
     }
 
     return response.json();
+  }
+
+  async function checkProtectedVideoAccess(source, profile) {
+    const response = await fetch(source, {
+      cache: "no-store",
+      credentials: "include",
+      headers: {
+        Range: "bytes=0-0",
+      },
+    });
+
+    if (response.status === 401) {
+      expireSession(profile);
+      throw new Error("Sessao expirada. Faca login novamente.");
+    }
+
+    if (response.status === 403) {
+      throw new Error("Matricule-se no curso antes de assistir a esta aula.");
+    }
+
+    if (!response.ok && response.status !== 206) {
+      throw new Error("Nao foi possivel validar o acesso ao video desta aula.");
+    }
+
+    return true;
   }
 
   async function getCourses() {
@@ -420,6 +479,7 @@
     deleteLesson,
     enrollCourse,
     findCourseByTitle,
+    checkProtectedVideoAccess,
     getCourseBySlug,
     getCourses,
     listAssessments,

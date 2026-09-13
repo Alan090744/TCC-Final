@@ -657,13 +657,21 @@
         activeVideoObjectUrl = "";
       }
 
+      warning.hidden = false;
+      warning.textContent = "Validando acesso ao video...";
+
+      if (api && api.checkProtectedVideoAccess) {
+        await api.checkProtectedVideoAccess(protectedUrl.toString(), "Aluno");
+      }
+
       video.crossOrigin = "use-credentials";
       video.src = protectedUrl.toString();
       video.load();
       warning.hidden = true;
     } catch (error) {
       warning.hidden = false;
-      warning.textContent = "Nao foi possivel preparar o video protegido desta aula.";
+      warning.textContent =
+        error.message || "Nao foi possivel preparar o video protegido desta aula.";
     }
   }
 
