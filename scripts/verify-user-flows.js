@@ -282,6 +282,20 @@ async function verifySupportFlow(teacher, student, course) {
     ),
     "Resposta do professor nao apareceu para o aluno.",
   );
+
+  return ticket;
+}
+
+async function deleteSupportTicket(user, ticket) {
+  const response = await fetch(`${API_BASE}/teaching/support-tickets/${ticket.id}/`, {
+    method: "DELETE",
+    headers: {
+      Cookie: user.cookieJar.header(),
+      Origin: FRONTEND_ORIGIN,
+    },
+  });
+
+  return response.ok;
 }
 
 async function verifyAssessmentFlow(teacher, student, course) {
@@ -350,15 +364,18 @@ async function deleteAssessment(teacher, assessment) {
 
 async function main() {
   let teacher;
+  let student;
   let lesson;
   let assessment;
+  let ticket;
   let testLessonDeleted = false;
   let testAssessmentDeleted = false;
+  let testTicketDeleted = false;
 
   try {
     await checkFrontend();
     teacher = await login(teacherCredentials, "teacher");
-    const student = await login(studentCredentials, "student");
+    student = await login(studentCredentials, "student");
     await registerStudent();
     const courses = await request("/learning/courses/");
     const course =
@@ -372,7 +389,7 @@ async function main() {
       cookieJar: student.cookieJar,
       body: { watched_seconds: 30, completed: true },
     });
-    await verifySupportFlow(teacher, student, course);
+    ticket = await verifySupportFlow(teacher, student, course);
     assessment = await verifyAssessmentFlow(teacher, student, course);
 
     console.log("OK frontend ativo");
@@ -398,6 +415,14 @@ async function main() {
         console.error(`AVISO: nao foi possivel remover a avaliacao de teste ${assessment.id}: ${error.message}`);
       }
     }
+
+    if (student && ticket?.id) {
+      try {
+        testTicketDeleted = await deleteSupportTicket(student, ticket);
+      } catch (error) {
+        console.error(`AVISO: nao foi possivel remover a duvida de teste ${ticket.id}: ${error.message}`);
+      }
+    }
   }
 
   if (testLessonDeleted) {
@@ -406,6 +431,10 @@ async function main() {
 
   if (testAssessmentDeleted) {
     console.log("OK avaliacao de teste removida apos validacao");
+  }
+
+  if (testTicketDeleted) {
+    console.log("OK duvida de teste removida apos validacao");
   }
 }
 
