@@ -2878,7 +2878,7 @@ function cps_save_video_upload(): string
     $maxBytes = (int)cps_env('MAX_VIDEO_UPLOAD_BYTES', '209715200');
 
     if ((int)($_FILES['video_file']['size'] ?? 0) > $maxBytes) {
-        cps_error('Video acima do limite permitido.');
+        cps_error('Video acima do limite permitido de ' . floor($maxBytes / 1024 / 1024) . ' MB.');
     }
 
     $extension = strtolower(pathinfo($_FILES['video_file']['name'] ?? '', PATHINFO_EXTENSION));

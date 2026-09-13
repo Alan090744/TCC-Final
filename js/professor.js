@@ -2,6 +2,7 @@
   const api = window.CPSApi;
   const validation = window.CPSValidation;
   const DEFAULT_LESSON_TOPIC = "Aulas publicadas";
+  const ALLOW_EXTERNAL_VIDEO_URLS = window.CPS_ALLOW_EXTERNAL_VIDEO_URLS === true;
   const VIDEO_ASPECT_RATIO = {
     min: 1.3,
     max: 2.4,
@@ -78,6 +79,9 @@
       const video = document.createElement("video");
       const objectUrl = URL.createObjectURL(file);
       let settled = false;
+      const metadataTimeout = window.setTimeout(() => {
+        finish(resolve, { width: 0, height: 0, skipped: true });
+      }, 5000);
 
       function finish(callback, value) {
         if (settled) {
@@ -85,6 +89,7 @@
         }
 
         settled = true;
+        window.clearTimeout(metadataTimeout);
         URL.revokeObjectURL(objectUrl);
         video.removeAttribute("src");
         video.load();
@@ -100,7 +105,7 @@
         });
       };
       video.onerror = () => {
-        finish(reject, new Error("Não foi possível ler as dimensões do vídeo."));
+        finish(resolve, { width: 0, height: 0, skipped: true });
       };
       video.src = objectUrl;
     });
@@ -116,7 +121,7 @@
     const height = Number(metadata.height || 0);
 
     if (!width || !height) {
-      throw new Error("Não foi possível validar a proporção do vídeo.");
+      return file;
     }
 
     const ratio = width / height;
@@ -333,6 +338,7 @@
     const courseSelect = document.querySelector("[data-course-select]");
     const urlField = document.querySelector("[data-url-field]");
     const uploadField = document.querySelector("[data-upload-field]");
+    const urlSourceButton = document.querySelector('[data-source-option="url"]');
     const urlInput = document.querySelector("[data-video-url]");
     const fileInput = document.querySelector("[data-video-file]");
     const captionPt = document.querySelector("[data-caption-pt]");
@@ -357,6 +363,10 @@
     }
 
     function setSource(type) {
+      if (type === "url" && !ALLOW_EXTERNAL_VIDEO_URLS) {
+        type = "upload";
+      }
+
       sourceType = type;
       document.querySelectorAll("[data-source-option]").forEach((button) => {
         button.classList.toggle("active", button.dataset.sourceOption === type);
@@ -449,6 +459,12 @@
       });
     });
 
+    if (urlSourceButton && !ALLOW_EXTERNAL_VIDEO_URLS) {
+      urlSourceButton.hidden = true;
+      urlSourceButton.disabled = true;
+      urlSourceButton.setAttribute("aria-hidden", "true");
+    }
+
     fileInput &&
       fileInput.addEventListener("change", async () => {
         const file = fileInput.files && fileInput.files[0];
@@ -537,6 +553,11 @@
 
       if (sourceType === "url" && !url) {
         setFeedback(feedback, "Informe a URL do video.", true);
+        return;
+      }
+
+      if (sourceType === "url" && !ALLOW_EXTERNAL_VIDEO_URLS) {
+        setFeedback(feedback, "Envie o arquivo de video para criptografia.", true);
         return;
       }
 

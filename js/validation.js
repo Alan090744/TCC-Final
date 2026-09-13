@@ -10,6 +10,7 @@
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const NAME_PATTERN = /^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF' -]+$/u;
   const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm"]);
+  const DEFAULT_VIDEO_MAX_BYTES = 167772160;
   const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp"]);
   const VIDEO_MIME_TYPES = new Set([
     "",
@@ -170,7 +171,7 @@
       return null;
     }
 
-    const maxBytes = (options && options.maxBytes) || 209715200;
+    const maxBytes = (options && options.maxBytes) || DEFAULT_VIDEO_MAX_BYTES;
     const extension = String(file.name || "")
       .split(".")
       .pop()
@@ -185,7 +186,9 @@
     }
 
     if (file.size > maxBytes) {
-      throw new Error("Video acima do limite permitido.");
+      throw new Error(
+        `Video acima do limite permitido de ${Math.floor(maxBytes / 1024 / 1024)} MB.`,
+      );
     }
 
     return file;

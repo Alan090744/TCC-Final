@@ -6,6 +6,9 @@ const HOST = process.env.FRONTEND_HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || process.env.FRONTEND_PORT || 5520);
 const ROOT = path.resolve(__dirname, "..");
 const API_BASE = process.env.CPS_API_BASE || "";
+const ALLOW_EXTERNAL_VIDEO_URLS = /^(1|true|yes|on)$/i.test(
+  process.env.CPS_ALLOW_EXTERNAL_VIDEO_URLS || "false",
+);
 let API_ORIGIN = "";
 
 try {
@@ -135,7 +138,13 @@ const server = http.createServer((request, response) => {
       return;
     }
 
-    response.end(`window.CPS_API_BASE = ${JSON.stringify(API_BASE)};\n`);
+    response.end(
+      [
+        `window.CPS_API_BASE = ${JSON.stringify(API_BASE)};`,
+        `window.CPS_ALLOW_EXTERNAL_VIDEO_URLS = ${ALLOW_EXTERNAL_VIDEO_URLS ? "true" : "false"};`,
+        "",
+      ].join("\n"),
+    );
     return;
   }
 
