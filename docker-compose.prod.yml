@@ -12,6 +12,10 @@ services:
     environment:
       APP_ENV: production
       DB_PERSISTENT_CONNECTIONS: "true"
+      VIDEO_TRANSCODE_UPLOADS: "true"
+      REQUIRE_VIDEO_TRANSCODE: "true"
+      VIDEO_TRANSCODE_PRESET: veryfast
+      VIDEO_TRANSCODE_CRF: 23
     ports:
       - "8020:8020"
     volumes:

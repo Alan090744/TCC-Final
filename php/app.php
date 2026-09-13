@@ -761,6 +761,78 @@ function cps_validate_video_dimensions(string $path): void
     }
 }
 
+function cps_transcode_video_for_playback(string $source): string
+{
+    if (!cps_env_bool('VIDEO_TRANSCODE_UPLOADS', true)) {
+        return $source;
+    }
+
+    if (!function_exists('exec')) {
+        if (cps_env_bool('REQUIRE_VIDEO_TRANSCODE', false)) {
+            cps_error('Conversao de video indisponivel no servidor.', 503);
+        }
+
+        error_log('[CPS Academy] exec indisponivel; video sera salvo sem conversao.');
+        return $source;
+    }
+
+    $ffmpeg = trim(cps_env('FFMPEG_PATH', 'ffmpeg') ?? 'ffmpeg');
+    $probeOutput = [];
+    $probeExitCode = 1;
+
+    exec(escapeshellcmd($ffmpeg) . ' -version', $probeOutput, $probeExitCode);
+
+    if ($probeExitCode !== 0) {
+        if (cps_env_bool('REQUIRE_VIDEO_TRANSCODE', false)) {
+            cps_error('Conversao de video indisponivel no servidor.', 503);
+        }
+
+        error_log('[CPS Academy] ffmpeg indisponivel; video sera salvo sem conversao.');
+        return $source;
+    }
+
+    $target = cps_temp_video_path() . '.mp4';
+    register_shutdown_function(static function () use ($target): void {
+        if (is_file($target)) {
+            @unlink($target);
+        }
+    });
+
+    $allowedPresets = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'];
+    $preset = trim(cps_env('VIDEO_TRANSCODE_PRESET', 'veryfast') ?? 'veryfast');
+
+    if (!in_array($preset, $allowedPresets, true)) {
+        $preset = 'veryfast';
+    }
+
+    $crf = max(18, min(30, (int)cps_env('VIDEO_TRANSCODE_CRF', '23')));
+    $command = escapeshellcmd($ffmpeg)
+        . ' -y -hide_banner -loglevel error'
+        . ' -i ' . escapeshellarg($source)
+        . ' -map 0:v:0 -map 0:a?'
+        . ' -vf ' . escapeshellarg('scale=trunc(iw/2)*2:trunc(ih/2)*2')
+        . ' -c:v libx264 -preset ' . escapeshellarg($preset)
+        . ' -crf ' . $crf
+        . ' -pix_fmt yuv420p'
+        . ' -c:a aac -b:a 128k'
+        . ' -movflags +faststart'
+        . ' -max_muxing_queue_size 1024'
+        . ' ' . escapeshellarg($target)
+        . ' 2>&1';
+    $output = [];
+    $exitCode = 1;
+
+    exec($command, $output, $exitCode);
+
+    if ($exitCode !== 0 || !is_file($target) || filesize($target) < 1) {
+        @unlink($target);
+        error_log('[CPS Academy] Video transcode failed: ' . implode(' ', $output));
+        cps_error('Nao foi possivel converter o video para MP4 H.264 compativel com celulares.', 422);
+    }
+
+    return $target;
+}
+
 function cps_scan_uploaded_file(string $path): void
 {
     if (!cps_env_bool('MALWARE_SCAN_ENABLED', false)) {
@@ -1264,6 +1336,15 @@ function cps_decrypt_file_to_temp(string $path): string
     $temp = cps_temp_video_path();
 
     try {
+        $magic = fread($input, strlen(CPS_VIDEO_CHUNK_MAGIC));
+
+        if ($magic === CPS_VIDEO_CHUNK_MAGIC) {
+            $metadata = cps_read_chunked_video_metadata($input);
+            cps_decrypt_chunked_file_to_temp($input, $metadata, $temp);
+            return $temp;
+        }
+
+        rewind($input);
         $magic = fread($input, strlen(CPS_VIDEO_STREAM_MAGIC));
 
         if ($magic === CPS_VIDEO_STREAM_MAGIC) {
@@ -1282,6 +1363,38 @@ function cps_decrypt_file_to_temp(string $path): string
         if (is_resource($input)) {
             fclose($input);
         }
+    }
+}
+
+function cps_decrypt_chunked_file_to_temp($input, array $metadata, string $target): void
+{
+    $output = fopen($target, 'wb');
+
+    if ($output === false) {
+        throw new RuntimeException('Nao foi possivel preparar o video para conversao.');
+    }
+
+    try {
+        $plainSize = (int)$metadata['plain_size'];
+        $chunkSize = (int)$metadata['chunk_size'];
+        $noncePrefix = (string)$metadata['nonce_prefix'];
+        $chunkCount = (int)ceil($plainSize / $chunkSize);
+
+        for ($index = 0; $index < $chunkCount; $index += 1) {
+            $plainOffset = $index * $chunkSize;
+            $plainLength = min($chunkSize, $plainSize - $plainOffset);
+            $cipher = cps_read_exact($input, $plainLength + SODIUM_CRYPTO_SECRETBOX_MACBYTES);
+            $plain = sodium_crypto_secretbox_open($cipher, cps_video_chunk_nonce($noncePrefix, $index), cps_crypto_key());
+
+            if (!is_string($plain)) {
+                throw new RuntimeException('Nao foi possivel descriptografar bloco do video.');
+            }
+
+            cps_write_all($output, $plain);
+            unset($cipher, $plain);
+        }
+    } finally {
+        fclose($output);
     }
 }
 
@@ -2051,6 +2164,11 @@ function cps_lesson_routes(PDO $pdo, string $method, array $segments): void
 
     if (($segments[1] ?? '') === 'video' && $method === 'GET') {
         cps_stream_lesson_video($pdo, $id);
+    }
+
+    if (($segments[1] ?? '') === 'video' && ($segments[2] ?? '') === 'normalize' && $method === 'POST') {
+        $auth = cps_require_role($pdo, 'teacher');
+        cps_normalize_lesson_video($pdo, $id, $auth['user']);
     }
 
     if (($segments[1] ?? '') === 'progress' && in_array($method, ['PUT', 'PATCH'], true)) {
@@ -2867,6 +2985,71 @@ function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
     cps_stream_encrypted_video_response($path, cps_mime_from_video_path($path));
 }
 
+function cps_normalize_lesson_video(PDO $pdo, int $lessonId, array $user): void
+{
+    $lesson = cps_lesson_access_row($pdo, $lessonId);
+
+    if (!$lesson || ($lesson['video_file_path'] ?? '') === '') {
+        cps_error('Video nao encontrado.', 404);
+    }
+
+    if (!cps_user_can_access_lesson($pdo, $user, $lesson)) {
+        cps_error('Voce nao tem acesso a este video.', 403);
+    }
+
+    $oldStoragePath = (string)$lesson['video_file_path'];
+
+    if (cps_is_s3_storage_path($oldStoragePath)) {
+        cps_error('Normalizacao de video remoto ainda precisa ser feita por novo upload.', 422);
+    }
+
+    $oldEncryptedPath = cps_storage_path($oldStoragePath);
+
+    if (!is_file($oldEncryptedPath)) {
+        cps_error('Arquivo de video nao encontrado.', 404);
+    }
+
+    $plainPath = cps_decrypt_file_to_temp($oldEncryptedPath);
+    $normalizedPath = cps_transcode_video_for_playback($plainPath);
+    $newRelativePath = 'private/videos/' . bin2hex(random_bytes(16)) . '.mp4.enc';
+    $target = cps_video_storage_driver() === 's3' ? cps_temp_video_path() : cps_storage_path($newRelativePath);
+
+    try {
+        cps_validate_video_dimensions($normalizedPath);
+
+        if (cps_video_storage_driver() !== 's3') {
+            $dir = dirname($target);
+
+            if (!is_dir($dir)) {
+                mkdir($dir, 0775, true);
+            }
+        }
+
+        cps_encrypt_file($normalizedPath, $target);
+
+        if (cps_video_storage_driver() === 's3') {
+            cps_s3_put_object($newRelativePath, $target);
+            @unlink($target);
+            $newRelativePath = 's3:' . $newRelativePath;
+        }
+
+        $pdo->prepare('UPDATE lessons SET video_file_path = ?, updated_at = NOW() WHERE id = ?')->execute([$newRelativePath, $lessonId]);
+        cps_delete_storage_file($oldStoragePath);
+    } catch (Throwable $error) {
+        @unlink($target);
+        throw $error;
+    } finally {
+        if ($normalizedPath !== $plainPath) {
+            @unlink($normalizedPath);
+        }
+
+        @unlink($plainPath);
+    }
+
+    $updatedLesson = cps_fetch_one($pdo, cps_lesson_select_sql() . ' WHERE l.id = ?', [$lessonId]);
+    cps_send_json(cps_lesson($updatedLesson));
+}
+
 function cps_stream_s3_encrypted_video_response(string $storagePath, string $mime): void
 {
     try {
@@ -3307,11 +3490,14 @@ function cps_save_video_upload(): string
     cps_validate_video_dimensions($_FILES['video_file']['tmp_name']);
 
     $relativeDir = 'private/videos';
-    $filename = bin2hex(random_bytes(16)) . '.' . $extension . '.enc';
+    $videoSource = cps_transcode_video_for_playback($_FILES['video_file']['tmp_name']);
+    $filename = bin2hex(random_bytes(16)) . '.mp4.enc';
     $relativePath = $relativeDir . '/' . $filename;
     $target = cps_video_storage_driver() === 's3' ? cps_temp_video_path() : cps_storage_path($relativePath);
 
     try {
+        cps_validate_video_dimensions($videoSource);
+
         if (cps_video_storage_driver() !== 's3') {
             $dir = dirname($target);
 
@@ -3320,7 +3506,7 @@ function cps_save_video_upload(): string
             }
         }
 
-        cps_encrypt_file($_FILES['video_file']['tmp_name'], $target);
+        cps_encrypt_file($videoSource, $target);
 
         if (cps_video_storage_driver() === 's3') {
             cps_s3_put_object($relativePath, $target);
@@ -3331,6 +3517,10 @@ function cps_save_video_upload(): string
         @unlink($target);
         error_log('[CPS Academy] Video upload encryption failed: ' . $error->getMessage());
         cps_error('Nao foi possivel salvar o video.');
+    } finally {
+        if ($videoSource !== ($_FILES['video_file']['tmp_name'] ?? '')) {
+            @unlink($videoSource);
+        }
     }
 
     return $relativePath;
