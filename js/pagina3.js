@@ -625,7 +625,7 @@
 
   function versionedVideoUrl(source, lesson) {
     try {
-      const url = new URL(source, window.location.href);
+      const url = normalizeProtectedVideoUrl(new URL(source, window.location.href));
       url.searchParams.set(
         "v",
         `${lesson.id || "lesson"}-${lesson.updated_at || lesson.created_at || "video"}`,
@@ -634,6 +634,25 @@
     } catch (error) {
       return source;
     }
+  }
+
+  function normalizeProtectedVideoUrl(url) {
+    if (!api || !api.API_BASE || !isProtectedVideoSource(url.pathname)) {
+      return url;
+    }
+
+    const apiBase = new URL(api.API_BASE, window.location.origin);
+    const apiPrefix = "/api/v1";
+
+    if (!url.pathname.startsWith(apiPrefix)) {
+      return url;
+    }
+
+    apiBase.pathname = `${apiBase.pathname.replace(/\/+$/, "")}${url.pathname.slice(
+      apiPrefix.length,
+    )}`;
+    apiBase.search = url.search;
+    return apiBase;
   }
 
   function isProtectedVideoSource(source) {

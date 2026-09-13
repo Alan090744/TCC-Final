@@ -39,6 +39,7 @@ services:
     environment:
       FRONTEND_HOST: 0.0.0.0
       FRONTEND_PORT: "${FRONTEND_PORT:-5520}"
+      CPS_API_BASE: "${CPS_API_BASE:-http://backend:8020/api/v1}"
     ports:
       - "${FRONTEND_PORT:-5520}:5520"
     depends_on:

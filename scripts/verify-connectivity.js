@@ -194,6 +194,56 @@ async function checkApiAndSession() {
   };
 }
 
+async function checkFrontendProxySession() {
+  const frontendHost = new URL(FRONTEND_ORIGIN).hostname;
+  const isLocalFrontend = ["localhost", "127.0.0.1", ""].includes(frontendHost);
+
+  if (isLocalFrontend) {
+    return null;
+  }
+
+  const runtime = await fetch(`${FRONTEND_ORIGIN}/js/runtime-config.js`);
+  const runtimeText = await runtime.text();
+
+  assert(runtime.ok, `Runtime config do frontend respondeu HTTP ${runtime.status}.`);
+  assert(
+    runtimeText.includes('window.CPS_API_BASE = "/api/v1";'),
+    "Frontend hospedado nao esta usando proxy same-origin em /api/v1.",
+  );
+
+  const login = await fetch(`${FRONTEND_ORIGIN}/api/v1/auth/login/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: FRONTEND_ORIGIN,
+    },
+    body: JSON.stringify({
+      email: "aluno.cps@etec.sp.gov.br",
+      password: "2026",
+    }),
+  });
+  const loginPayload = await json(login);
+  const setCookie = splitSetCookie(login.headers).join("; ");
+  const cookies = cookieHeader(login);
+
+  assert(login.ok, `Login pelo proxy do frontend respondeu HTTP ${login.status}.`);
+  assert(setCookie.includes("cps_auth_token="), "Proxy do frontend nao repassou cookie de login.");
+  assert(/httponly/i.test(setCookie), "Cookie via proxy nao preservou HttpOnly.");
+  assert(loginPayload?.user?.role === "student", "Login via proxy retornou perfil inesperado.");
+
+  const me = await fetch(`${FRONTEND_ORIGIN}/api/v1/auth/me/`, {
+    headers: {
+      Cookie: cookies,
+    },
+  });
+  const mePayload = await json(me);
+
+  assert(me.ok, `Sessao via proxy do frontend respondeu HTTP ${me.status}.`);
+  assert(mePayload?.role === "student", "Sessao via proxy nao voltou como aluno.");
+
+  return true;
+}
+
 async function main() {
   for (const page of pages) {
     await checkPage(page);
@@ -201,6 +251,7 @@ async function main() {
 
   await checkCors();
   const api = await checkApiAndSession();
+  const frontendProxy = await checkFrontendProxySession();
 
   if (failures.length) {
     console.error("Falhas de conectividade encontradas:");
@@ -213,6 +264,9 @@ async function main() {
   console.log(`OK ${checkedAssets.size} arquivos locais referenciados pelo frontend responderam`);
   console.log("OK CORS do backend aceita a origem do frontend com cookies");
   console.log("OK login gera cookie HttpOnly sem expor token no JSON");
+  if (frontendProxy) {
+    console.log("OK frontend hospedado autentica pelo proxy same-origin /api/v1");
+  }
   console.log(`OK backend leu ${api.courseCount} cursos vindos do MySQL`);
   console.log("OK frontend, backend e banco estao conectados no fluxo principal");
 }

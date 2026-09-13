@@ -1,4 +1,5 @@
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
 
@@ -6,15 +7,19 @@ const HOST = process.env.FRONTEND_HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || process.env.FRONTEND_PORT || 5520);
 const ROOT = path.resolve(__dirname, "..");
 const API_BASE = process.env.CPS_API_BASE || "";
+const API_PROXY_PREFIX = "/api/v1";
 const ALLOW_EXTERNAL_VIDEO_URLS = /^(1|true|yes|on)$/i.test(
   process.env.CPS_ALLOW_EXTERNAL_VIDEO_URLS || "false",
 );
 let API_ORIGIN = "";
+let API_PROXY_BASE = null;
 
 try {
   API_ORIGIN = API_BASE ? new URL(API_BASE).origin : "";
+  API_PROXY_BASE = API_BASE ? new URL(API_BASE) : null;
 } catch (error) {
   API_ORIGIN = "";
+  API_PROXY_BASE = null;
 }
 const ALLOWED_TOP_LEVEL = new Set(["html", "css", "js", "assets", "videos", "vendor"]);
 const ALLOWED_ROOT_FILES = new Set(["index.html"]);
@@ -52,6 +57,71 @@ function send(response, status, body, headers = {}) {
     ...headers,
   });
   response.end(body);
+}
+
+function clientApiBase() {
+  return API_PROXY_BASE ? API_PROXY_PREFIX : API_BASE;
+}
+
+function isApiProxyPath(urlPath) {
+  return urlPath === API_PROXY_PREFIX || urlPath.startsWith(`${API_PROXY_PREFIX}/`);
+}
+
+function proxyHeaders(request) {
+  const headers = { ...request.headers };
+
+  delete headers.host;
+  delete headers.connection;
+  delete headers["content-length"];
+  delete headers["transfer-encoding"];
+
+  return headers;
+}
+
+function proxyApiRequest(request, response) {
+  if (!API_PROXY_BASE) {
+    send(response, 502, "Proxy da API nao configurado.");
+    return;
+  }
+
+  const incomingUrl = new URL(request.url || "/", "http://frontend.local");
+  const suffix = incomingUrl.pathname.slice(API_PROXY_PREFIX.length) || "/";
+  const basePath = API_PROXY_BASE.pathname.replace(/\/+$/, "");
+  const targetUrl = new URL(API_PROXY_BASE.toString());
+  targetUrl.pathname = `${basePath}${suffix}`;
+  targetUrl.search = incomingUrl.search;
+
+  const transport = targetUrl.protocol === "https:" ? https : http;
+  const proxyRequest = transport.request(
+    {
+      protocol: targetUrl.protocol,
+      hostname: targetUrl.hostname,
+      port: targetUrl.port || undefined,
+      method: request.method,
+      path: `${targetUrl.pathname}${targetUrl.search}`,
+      headers: {
+        ...proxyHeaders(request),
+        host: targetUrl.host,
+        "x-forwarded-host": request.headers.host || "",
+        "x-forwarded-proto": request.socket.encrypted ? "https" : "http",
+      },
+    },
+    (proxyResponse) => {
+      response.writeHead(proxyResponse.statusCode || 502, proxyResponse.headers);
+      proxyResponse.pipe(response);
+    },
+  );
+
+  proxyRequest.on("error", () => {
+    if (!response.headersSent) {
+      send(response, 502, "Nao foi possivel comunicar com a API.");
+      return;
+    }
+
+    response.end();
+  });
+
+  request.pipe(proxyRequest);
 }
 
 function securityHeaders(contentType) {
@@ -123,12 +193,17 @@ function requestedFile(urlPath) {
 }
 
 const server = http.createServer((request, response) => {
+  const requestPath = (request.url || "/").split("?")[0];
+
+  if (isApiProxyPath(requestPath)) {
+    proxyApiRequest(request, response);
+    return;
+  }
+
   if (!["GET", "HEAD"].includes(request.method)) {
     send(response, 405, "Metodo nao permitido.");
     return;
   }
-
-  const requestPath = (request.url || "/").split("?")[0];
 
   if (requestPath === "/js/runtime-config.js") {
     response.writeHead(200, securityHeaders("application/javascript; charset=UTF-8"));
@@ -140,7 +215,7 @@ const server = http.createServer((request, response) => {
 
     response.end(
       [
-        `window.CPS_API_BASE = ${JSON.stringify(API_BASE)};`,
+        `window.CPS_API_BASE = ${JSON.stringify(clientApiBase())};`,
         `window.CPS_ALLOW_EXTERNAL_VIDEO_URLS = ${ALLOW_EXTERNAL_VIDEO_URLS ? "true" : "false"};`,
         "",
       ].join("\n"),
