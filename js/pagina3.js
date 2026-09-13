@@ -1506,7 +1506,7 @@
       updateCourseHeader(activeCourse, activeLessons);
       renderLessons(activeLessons, {
         title: "Aulas indisponiveis",
-        text: "A API local precisa estar ativa para carregar as videoaulas.",
+        text: "O backend precisa estar ativo para carregar as videoaulas.",
       });
       initQuestionForm();
       return;
@@ -1522,12 +1522,23 @@
     try {
       activeCourse = await api.getCourseBySlug(requestedCourse);
       activeLessons = flattenLessons(activeCourse);
-      if (activeCourse.slug && api.enrollCourse) {
-        readCompletedLessons(await api.enrollCourse(activeCourse.slug));
-      }
       updateCourseHeader(activeCourse, activeLessons);
       renderLessons(activeLessons);
-      await loadStudentTickets();
+
+      try {
+        if (activeCourse.slug && api.enrollCourse) {
+          readCompletedLessons(await api.enrollCourse(activeCourse.slug));
+          refreshLessonCompletionUI();
+        }
+
+        await loadStudentTickets();
+      } catch (syncError) {
+        setQuestionFeedback(
+          syncError.message ||
+            "Aulas carregadas, mas nao foi possivel sincronizar seu progresso. Entre novamente se precisar enviar duvidas.",
+          true,
+        );
+      }
     } catch (error) {
       activeCourse = fallbackCourse;
       updateCourseHeader(activeCourse, []);
@@ -1535,7 +1546,7 @@
         title: "Aulas indisponíveis",
         text: "Não foi possível carregar as vídeo aulas no backend.",
       });
-      setQuestionFeedback("API local indisponivel; aulas nao foram carregadas.", true);
+      setQuestionFeedback("Backend indisponivel; aulas nao foram carregadas.", true);
     }
 
     initQuestionForm();

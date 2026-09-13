@@ -1,10 +1,9 @@
 (function () {
   const localHosts = new Set(["localhost", "127.0.0.1", ""]);
-  const API_BASE =
-    window.CPS_API_BASE ||
-    (localHosts.has(window.location.hostname)
-      ? "http://127.0.0.1:8020/api/v1"
-      : `${window.location.origin}/api/v1`);
+  const hostedApiBases = {
+    "frontend-production-7dd6.up.railway.app": "https://backend-production-2a453.up.railway.app/api/v1",
+  };
+  const API_BASE = resolveApiBase();
   const accountStore = window.CPSAccountStore;
   const forms = document.querySelectorAll(".login-form");
   const loginPanel = document.querySelector(".login-panel");
@@ -13,6 +12,20 @@
   const roleAluno = document.getElementById("role-aluno");
   const roleProfessor = document.getElementById("role-professor");
   const validation = window.CPSValidation;
+
+  function resolveApiBase() {
+    const configuredBase = String(window.CPS_API_BASE || "").trim();
+
+    if (configuredBase) {
+      return configuredBase.replace(/\/+$/, "");
+    }
+
+    if (localHosts.has(window.location.hostname)) {
+      return "http://127.0.0.1:8020/api/v1";
+    }
+
+    return hostedApiBases[window.location.hostname] || `${window.location.origin}/api/v1`;
+  }
 
   function getRequestedDestination() {
     const next = new URLSearchParams(window.location.search).get("next");
