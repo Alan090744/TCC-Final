@@ -4,6 +4,7 @@ const path = require("path");
 const API_BASE = process.env.CPS_API_BASE || "http://127.0.0.1:8020/api/v1";
 const FRONTEND_URL =
   process.env.CPS_FRONTEND_URL || "http://127.0.0.1:5520/html/site.html";
+const FRONTEND_ORIGIN = new URL(FRONTEND_URL).origin;
 const teacherCredentials = {
   email: process.env.CPS_TEACHER_EMAIL || "professor.cps@etec.sp.gov.br",
   password: process.env.CPS_TEACHER_PASSWORD || "etec2026",
@@ -77,6 +78,10 @@ function createCookieJar() {
 
 async function request(pathname, options = {}) {
   const headers = new Headers(options.headers || {});
+
+  if (!headers.has("Origin")) {
+    headers.set("Origin", FRONTEND_ORIGIN);
+  }
 
   if (options.cookieJar) {
     options.cookieJar.apply(headers);
@@ -208,14 +213,14 @@ async function publishEncryptedVideo(teacher, student, course) {
 
   const videoUrl = new URL(lesson.video_source_url, API_BASE).toString();
   const videoResponse = await fetch(videoUrl, {
-    headers: { Cookie: student.cookieJar.header() },
+    headers: { Cookie: student.cookieJar.header(), Origin: FRONTEND_ORIGIN },
   });
   assert(videoResponse.ok, `Aluno nao conseguiu acessar o video protegido: ${videoResponse.status}.`);
   const streamedVideo = Buffer.from(await videoResponse.arrayBuffer());
   assert(streamedVideo.length === videoBuffer.length, "Video descriptografado voltou com tamanho inesperado.");
 
   const rangeResponse = await fetch(videoUrl, {
-    headers: { Cookie: student.cookieJar.header(), Range: "bytes=0-99" },
+    headers: { Cookie: student.cookieJar.header(), Origin: FRONTEND_ORIGIN, Range: "bytes=0-99" },
   });
   assert(rangeResponse.status === 206, `Video protegido nao respondeu HTTP 206 para Range: ${rangeResponse.status}.`);
   assert(

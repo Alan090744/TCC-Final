@@ -140,6 +140,10 @@ function delay(ms) {
   });
 }
 
+function frontendOrigin(config) {
+  return new URL(config.frontendUrl).origin;
+}
+
 function percentile(values, percent) {
   if (values.length === 0) {
     return 0;
@@ -342,6 +346,10 @@ function createCookieJar() {
 
 async function apiRequest(config, metrics, label, pathname, options = {}) {
   const headers = new Headers(options.headers || {});
+
+  if (!headers.has("Origin")) {
+    headers.set("Origin", frontendOrigin(config));
+  }
 
   if (options.cookieJar) {
     options.cookieJar.apply(headers);
@@ -622,7 +630,11 @@ async function studentWatchVideo(config, metrics, context) {
   const end = start + 65535;
 
   const response = await timedFetch(metrics, "student_watch_video_range", videoUrl.toString(), {
-    headers: { Cookie: context.student.cookieJar.header(), Range: `bytes=${start}-${end}` },
+    headers: {
+      Cookie: context.student.cookieJar.header(),
+      Origin: frontendOrigin(config),
+      Range: `bytes=${start}-${end}`,
+    },
     timeoutMs: config.timeoutMs,
   });
 

@@ -525,6 +525,58 @@ function cps_apply_cors(): void
     }
 }
 
+function cps_request_origin(): string
+{
+    $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+
+    if ($origin !== '') {
+        return rtrim($origin, '/');
+    }
+
+    $referer = trim((string)($_SERVER['HTTP_REFERER'] ?? ''));
+
+    if ($referer === '') {
+        return '';
+    }
+
+    $parts = parse_url($referer);
+
+    if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+        return '';
+    }
+
+    $origin = strtolower((string)$parts['scheme']) . '://' . strtolower((string)$parts['host']);
+
+    if (!empty($parts['port'])) {
+        $origin .= ':' . (int)$parts['port'];
+    }
+
+    return rtrim($origin, '/');
+}
+
+function cps_enforce_trusted_origin_for_state_changes(): void
+{
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+    if (!in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        return;
+    }
+
+    $origin = cps_request_origin();
+
+    if ($origin === '') {
+        if (cps_env('APP_ENV', 'local') === 'production') {
+            cps_error('Origem da requisicao nao informada.', 403);
+        }
+
+        return;
+    }
+
+    if (!in_array($origin, cps_allowed_origins(), true)) {
+        cps_error('Origem da requisicao nao autorizada.', 403);
+    }
+}
+
 function cps_is_secure_request(): bool
 {
     $https = strtolower((string)($_SERVER['HTTPS'] ?? ''));
@@ -1510,6 +1562,8 @@ function cps_run_api(): void
     if (!str_starts_with($path, '/api/v1/')) {
         cps_error('Rota nao encontrada.', 404);
     }
+
+    cps_enforce_trusted_origin_for_state_changes();
 
     $route = substr($path, strlen('/api/v1/'));
     $segments = array_values(array_filter(explode('/', trim($route, '/')), fn($segment) => $segment !== ''));
