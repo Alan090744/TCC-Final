@@ -450,9 +450,29 @@ async function cleanupStressTickets(config, metrics, teacher) {
   return ticketIds.length;
 }
 
+async function cleanupStressAssessments(config, metrics, teacher) {
+  const assessments = await apiRequest(config, metrics, "setup_list_assessments", "/teaching/assessments/", {
+    cookieJar: teacher.cookieJar,
+  });
+  const generatedAssessments = (assessments.results || []).filter((assessment) =>
+    String(assessment.feedback || "").startsWith("Feedback de stress "),
+  );
+
+  await runLimited(generatedAssessments, 8, (assessment) =>
+    apiRequest(config, metrics, "setup_delete_assessment", `/teaching/assessments/${assessment.id}/`, {
+      method: "DELETE",
+      cookieJar: teacher.cookieJar,
+    }),
+  );
+
+  return generatedAssessments.length;
+}
+
 async function cleanupStressArtifacts(config, metrics, teacher) {
   await cleanupStressLessons(config, metrics, teacher);
-  return cleanupStressTickets(config, metrics, teacher);
+  const tickets = await cleanupStressTickets(config, metrics, teacher);
+  const assessments = await cleanupStressAssessments(config, metrics, teacher);
+  return { tickets, assessments };
 }
 
 async function createSupportTicket(config, metrics, context, label, contentPrefix) {
@@ -970,8 +990,10 @@ async function main() {
       try {
         await delay(Math.min(5000, Math.floor(config.timeoutMs / 2)));
         const cleanupMetrics = createMetrics();
-        const removedTickets = await cleanupStressArtifacts(config, cleanupMetrics, context.teacher);
-        console.log(`Limpeza de stress: ${removedTickets} duvidas e aulas de teste removidas.`);
+        const removed = await cleanupStressArtifacts(config, cleanupMetrics, context.teacher);
+        console.log(
+          `Limpeza de stress: ${removed.tickets} duvidas, ${removed.assessments} avaliacoes e aulas de teste removidas.`,
+        );
       } catch (error) {
         console.warn(`Aviso: limpeza final de stress falhou: ${error.message}`);
       }

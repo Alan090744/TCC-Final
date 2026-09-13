@@ -332,12 +332,28 @@ async function verifyAssessmentFlow(teacher, student, course) {
     ),
     "Tela do professor nao receberia a avaliacao salva na lista de alunos.",
   );
+
+  return assessment;
+}
+
+async function deleteAssessment(teacher, assessment) {
+  const response = await fetch(`${API_BASE}/teaching/assessments/${assessment.id}/`, {
+    method: "DELETE",
+    headers: {
+      Cookie: teacher.cookieJar.header(),
+      Origin: FRONTEND_ORIGIN,
+    },
+  });
+
+  return response.status === 204;
 }
 
 async function main() {
   let teacher;
   let lesson;
+  let assessment;
   let testLessonDeleted = false;
+  let testAssessmentDeleted = false;
 
   try {
     await checkFrontend();
@@ -357,7 +373,7 @@ async function main() {
       body: { watched_seconds: 30, completed: true },
     });
     await verifySupportFlow(teacher, student, course);
-    await verifyAssessmentFlow(teacher, student, course);
+    assessment = await verifyAssessmentFlow(teacher, student, course);
 
     console.log("OK frontend ativo");
     console.log("OK login professor/aluno");
@@ -374,10 +390,22 @@ async function main() {
         console.error(`AVISO: nao foi possivel remover a aula de teste ${lesson.id}: ${error.message}`);
       }
     }
+
+    if (teacher && assessment?.id) {
+      try {
+        testAssessmentDeleted = await deleteAssessment(teacher, assessment);
+      } catch (error) {
+        console.error(`AVISO: nao foi possivel remover a avaliacao de teste ${assessment.id}: ${error.message}`);
+      }
+    }
   }
 
   if (testLessonDeleted) {
     console.log("OK video/aula de teste removido apos validacao");
+  }
+
+  if (testAssessmentDeleted) {
+    console.log("OK avaliacao de teste removida apos validacao");
   }
 }
 

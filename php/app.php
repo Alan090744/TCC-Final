@@ -1854,7 +1854,7 @@ function cps_teaching_routes(PDO $pdo, string $method, array $segments): void
     }
 
     if ($resource === 'assessments') {
-        cps_assessment_routes($pdo, $method);
+        cps_assessment_routes($pdo, $method, array_slice($segments, 1));
     }
 
     cps_error('Rota teaching nao encontrada.', 404);
@@ -1995,17 +1995,25 @@ function cps_clean_assessment_status(mixed $value, float $score): string
     return $status;
 }
 
-function cps_assessment_routes(PDO $pdo, string $method): void
+function cps_assessment_routes(PDO $pdo, string $method, array $segments): void
 {
     $auth = cps_require_user($pdo);
 
     if ($method === 'GET') {
+        if (count($segments) !== 0) {
+            cps_error('Avaliacao nao encontrada.', 404);
+        }
+
         $where = $auth['user']['role'] === 'teacher' ? 'a.teacher_id = ?' : 'a.student_id = ?';
         $rows = cps_fetch_all($pdo, 'SELECT a.* FROM assessments a WHERE ' . $where . ' ORDER BY a.updated_at DESC', [$auth['user']['id']]);
         cps_send_json(['results' => array_map(fn($row) => cps_assessment($row), $rows)]);
     }
 
     if ($method === 'POST') {
+        if (count($segments) !== 0) {
+            cps_error('Avaliacao nao encontrada.', 404);
+        }
+
         $teacher = cps_require_role($pdo, 'teacher');
         $payload = cps_json_input();
         $courseId = (int)($payload['course'] ?? 0);
@@ -2050,6 +2058,24 @@ function cps_assessment_routes(PDO $pdo, string $method): void
         }
 
         cps_send_json(cps_assessment($assessment), 201);
+    }
+
+    if ($method === 'DELETE' && count($segments) === 1) {
+        $teacher = cps_require_role($pdo, 'teacher');
+        $assessmentId = (int)$segments[0];
+
+        $assessment = cps_fetch_one(
+            $pdo,
+            'SELECT a.id FROM assessments a JOIN courses c ON c.id = a.course_id WHERE a.id = ? AND c.instructor_id = ?',
+            [$assessmentId, $teacher['user']['id']]
+        );
+
+        if (!$assessment) {
+            cps_error('Avaliacao nao encontrada.', 404);
+        }
+
+        $pdo->prepare('DELETE FROM assessments WHERE id = ?')->execute([$assessmentId]);
+        cps_send_json(null, 204);
     }
 
     cps_error('Metodo de avaliacao nao permitido.', 405);
