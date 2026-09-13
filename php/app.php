@@ -646,6 +646,30 @@ function cps_storage_path(string $relativePath): string
     return CPS_STORAGE_DIR . '/' . $normalized;
 }
 
+function cps_video_storage_driver(): string
+{
+    $driver = strtolower(trim(cps_env('VIDEO_STORAGE_DRIVER', 'local') ?? 'local'));
+
+    return in_array($driver, ['s3', 'r2'], true) ? 's3' : 'local';
+}
+
+function cps_is_s3_storage_path(string $relativePath): bool
+{
+    return str_starts_with($relativePath, 's3:');
+}
+
+function cps_s3_key_from_storage_path(string $relativePath): string
+{
+    $key = cps_is_s3_storage_path($relativePath) ? substr($relativePath, 3) : $relativePath;
+    $key = str_replace('\\', '/', $key);
+
+    if ($key === '' || str_contains($key, '..') || str_starts_with($key, '/')) {
+        throw new RuntimeException('Caminho de objeto invalido.');
+    }
+
+    return $key;
+}
+
 function cps_delete_storage_file(string $relativePath): void
 {
     if ($relativePath === '') {
@@ -653,6 +677,11 @@ function cps_delete_storage_file(string $relativePath): void
     }
 
     try {
+        if (cps_is_s3_storage_path($relativePath)) {
+            cps_s3_delete_object(cps_s3_key_from_storage_path($relativePath));
+            return;
+        }
+
         $path = cps_storage_path($relativePath);
 
         if (is_file($path)) {
@@ -963,6 +992,232 @@ function cps_read_exact($handle, int $length): string
     }
 
     return $buffer;
+}
+
+function cps_s3_config(): array
+{
+    $bucket = trim(cps_env('S3_BUCKET', '') ?? '');
+    $endpoint = rtrim(trim(cps_env('S3_ENDPOINT', '') ?? ''), '/');
+    $region = trim(cps_env('S3_REGION', 'auto') ?? 'auto');
+    $accessKey = trim(cps_env('S3_ACCESS_KEY_ID', '') ?? '');
+    $secretKey = trim(cps_env('S3_SECRET_ACCESS_KEY', '') ?? '');
+
+    if ($bucket === '' || $endpoint === '' || $region === '' || $accessKey === '' || $secretKey === '') {
+        throw new RuntimeException('Storage S3/R2 nao configurado.');
+    }
+
+    return [
+        'bucket' => $bucket,
+        'endpoint' => $endpoint,
+        'region' => $region,
+        'access_key' => $accessKey,
+        'secret_key' => $secretKey,
+        'path_style' => cps_env_bool('S3_FORCE_PATH_STYLE', true),
+    ];
+}
+
+function cps_s3_encode_path(string $path): string
+{
+    return implode('/', array_map('rawurlencode', explode('/', $path)));
+}
+
+function cps_s3_target(string $key): array
+{
+    $config = cps_s3_config();
+    $endpoint = parse_url($config['endpoint']);
+
+    if (!is_array($endpoint) || empty($endpoint['scheme']) || empty($endpoint['host'])) {
+        throw new RuntimeException('Endpoint S3/R2 invalido.');
+    }
+
+    $scheme = strtolower((string)$endpoint['scheme']);
+    $host = strtolower((string)$endpoint['host']);
+    $port = isset($endpoint['port']) ? ':' . (int)$endpoint['port'] : '';
+    $basePath = trim((string)($endpoint['path'] ?? ''), '/');
+
+    if ($config['path_style']) {
+        $path = '/' . cps_s3_encode_path(trim($basePath . '/' . $config['bucket'] . '/' . $key, '/'));
+        return [
+            'url' => "{$scheme}://{$host}{$port}{$path}",
+            'host' => "{$host}{$port}",
+            'canonical_uri' => $path,
+            'config' => $config,
+        ];
+    }
+
+    $path = '/' . cps_s3_encode_path(trim($basePath . '/' . $key, '/'));
+
+    return [
+        'url' => "{$scheme}://{$config['bucket']}.{$host}{$port}{$path}",
+        'host' => "{$config['bucket']}.{$host}{$port}",
+        'canonical_uri' => $path,
+        'config' => $config,
+    ];
+}
+
+function cps_s3_signed_headers(string $method, string $key, array $headers, string $payloadHash): array
+{
+    $target = cps_s3_target($key);
+    $config = $target['config'];
+    $amzDate = gmdate('Ymd\THis\Z');
+    $date = gmdate('Ymd');
+    $headers = array_change_key_case($headers, CASE_LOWER);
+    $headers['host'] = $target['host'];
+    $headers['x-amz-content-sha256'] = $payloadHash;
+    $headers['x-amz-date'] = $amzDate;
+    ksort($headers);
+
+    $canonicalHeaders = '';
+    $headerLines = [];
+
+    foreach ($headers as $name => $value) {
+        $normalizedValue = trim(preg_replace('/\s+/', ' ', (string)$value) ?? '');
+        $canonicalHeaders .= strtolower($name) . ':' . $normalizedValue . "\n";
+        $headerLines[] = strtolower($name) . ': ' . $normalizedValue;
+    }
+
+    $signedHeaders = implode(';', array_keys($headers));
+    $canonicalRequest = implode("\n", [
+        strtoupper($method),
+        $target['canonical_uri'],
+        '',
+        $canonicalHeaders,
+        $signedHeaders,
+        $payloadHash,
+    ]);
+    $scope = "{$date}/{$config['region']}/s3/aws4_request";
+    $stringToSign = implode("\n", [
+        'AWS4-HMAC-SHA256',
+        $amzDate,
+        $scope,
+        hash('sha256', $canonicalRequest),
+    ]);
+    $dateKey = hash_hmac('sha256', $date, 'AWS4' . $config['secret_key'], true);
+    $regionKey = hash_hmac('sha256', $config['region'], $dateKey, true);
+    $serviceKey = hash_hmac('sha256', 's3', $regionKey, true);
+    $signingKey = hash_hmac('sha256', 'aws4_request', $serviceKey, true);
+    $signature = hash_hmac('sha256', $stringToSign, $signingKey);
+    $headerLines[] = 'authorization: AWS4-HMAC-SHA256 Credential=' . $config['access_key'] . '/' . $scope . ', SignedHeaders=' . $signedHeaders . ', Signature=' . $signature;
+
+    return [$target['url'], $headerLines];
+}
+
+function cps_s3_request(string $method, string $key, array $headers = [], ?string $bodyPath = null): string
+{
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException('Extensao curl do PHP e obrigatoria para storage S3/R2.');
+    }
+
+    $payloadHash = $bodyPath ? hash_file('sha256', $bodyPath) : hash('sha256', '');
+
+    if (!is_string($payloadHash)) {
+        throw new RuntimeException('Nao foi possivel calcular hash do objeto.');
+    }
+
+    [$url, $signedHeaders] = cps_s3_signed_headers($method, $key, $headers, $payloadHash);
+    $handle = curl_init($url);
+
+    if ($handle === false) {
+        throw new RuntimeException('Nao foi possivel iniciar conexao com S3/R2.');
+    }
+
+    $bodyHandle = null;
+
+    try {
+        curl_setopt($handle, CURLOPT_CUSTOMREQUEST, strtoupper($method));
+        curl_setopt($handle, CURLOPT_HTTPHEADER, $signedHeaders);
+        curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($handle, CURLOPT_HEADER, false);
+        curl_setopt($handle, CURLOPT_TIMEOUT, max(30, (int)cps_env('S3_REQUEST_TIMEOUT_SECONDS', '120')));
+
+        if ($bodyPath !== null) {
+            $bodyHandle = fopen($bodyPath, 'rb');
+
+            if ($bodyHandle === false) {
+                throw new RuntimeException('Nao foi possivel ler arquivo para envio ao S3/R2.');
+            }
+
+            curl_setopt($handle, CURLOPT_UPLOAD, true);
+            curl_setopt($handle, CURLOPT_INFILE, $bodyHandle);
+            curl_setopt($handle, CURLOPT_INFILESIZE, filesize($bodyPath));
+        }
+
+        $response = curl_exec($handle);
+        $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+
+        if ($response === false || $status >= 400) {
+            $message = curl_error($handle) ?: (is_string($response) ? $response : '');
+            throw new RuntimeException('S3/R2 respondeu HTTP ' . $status . '. ' . substr($message, 0, 300));
+        }
+
+        return is_string($response) ? $response : '';
+    } finally {
+        if (is_resource($bodyHandle)) {
+            fclose($bodyHandle);
+        }
+
+        curl_close($handle);
+    }
+}
+
+function cps_s3_put_object(string $key, string $path): void
+{
+    cps_s3_request('PUT', $key, [
+        'content-type' => 'application/octet-stream',
+    ], $path);
+}
+
+function cps_s3_delete_object(string $key): void
+{
+    cps_s3_request('DELETE', $key);
+}
+
+function cps_s3_get_range(string $key, int $start, int $end): string
+{
+    if ($start < 0 || $end < $start) {
+        throw new RuntimeException('Intervalo S3/R2 invalido.');
+    }
+
+    return cps_s3_request('GET', $key, [
+        'range' => "bytes={$start}-{$end}",
+    ]);
+}
+
+function cps_read_chunked_video_metadata_from_string(string $payload): array
+{
+    $minimum = strlen(CPS_VIDEO_CHUNK_MAGIC) + 4;
+
+    if (strlen($payload) < $minimum || substr($payload, 0, strlen(CPS_VIDEO_CHUNK_MAGIC)) !== CPS_VIDEO_CHUNK_MAGIC) {
+        throw new RuntimeException('Arquivo remoto de video invalido.');
+    }
+
+    $unpacked = unpack('Nlength', substr($payload, strlen(CPS_VIDEO_CHUNK_MAGIC), 4));
+    $headerLength = (int)($unpacked['length'] ?? 0);
+
+    if ($headerLength < 2 || $headerLength > 16384 || strlen($payload) < $minimum + $headerLength) {
+        throw new RuntimeException('Cabecalho remoto de video invalido.');
+    }
+
+    $metadata = json_decode(substr($payload, $minimum, $headerLength), true);
+
+    if (!is_array($metadata)) {
+        throw new RuntimeException('Metadados remotos de video invalidos.');
+    }
+
+    $chunkSize = (int)($metadata['chunk_size'] ?? 0);
+    $plainSize = (int)($metadata['plain_size'] ?? 0);
+    $noncePrefix = base64_decode((string)($metadata['nonce_prefix'] ?? ''), true);
+
+    if ($chunkSize < 1 || $plainSize < 1 || !is_string($noncePrefix) || strlen($noncePrefix) !== 16) {
+        throw new RuntimeException('Metadados remotos de video incompletos.');
+    }
+
+    return [
+        'chunk_size' => $chunkSize,
+        'plain_size' => $plainSize,
+        'nonce_prefix' => $noncePrefix,
+        'data_offset' => $minimum + $headerLength,
+    ];
 }
 
 function cps_read_chunked_video_metadata($input): array
@@ -2597,13 +2852,45 @@ function cps_stream_lesson_video(PDO $pdo, int $lessonId): void
         cps_error('Voce nao tem acesso a este video.', 403);
     }
 
-    $path = cps_storage_path((string)$lesson['video_file_path']);
+    $storagePath = (string)$lesson['video_file_path'];
+
+    if (cps_is_s3_storage_path($storagePath)) {
+        cps_stream_s3_encrypted_video_response($storagePath, cps_mime_from_video_path($storagePath));
+    }
+
+    $path = cps_storage_path($storagePath);
 
     if (!is_file($path)) {
         cps_error('Arquivo de video nao encontrado.', 404);
     }
 
     cps_stream_encrypted_video_response($path, cps_mime_from_video_path($path));
+}
+
+function cps_stream_s3_encrypted_video_response(string $storagePath, string $mime): void
+{
+    try {
+        $key = cps_s3_key_from_storage_path($storagePath);
+        $minimum = strlen(CPS_VIDEO_CHUNK_MAGIC) + 4;
+        $prefix = cps_s3_get_range($key, 0, $minimum - 1);
+
+        if (substr($prefix, 0, strlen(CPS_VIDEO_CHUNK_MAGIC)) !== CPS_VIDEO_CHUNK_MAGIC) {
+            throw new RuntimeException('Videos remotos precisam estar no formato criptografado com acesso aleatorio.');
+        }
+
+        $unpacked = unpack('Nlength', substr($prefix, strlen(CPS_VIDEO_CHUNK_MAGIC), 4));
+        $headerLength = (int)($unpacked['length'] ?? 0);
+
+        if ($headerLength < 2 || $headerLength > 16384) {
+            throw new RuntimeException('Cabecalho remoto de video invalido.');
+        }
+
+        $headerPayload = cps_s3_get_range($key, 0, $minimum + $headerLength - 1);
+        $metadata = cps_read_chunked_video_metadata_from_string($headerPayload);
+        cps_stream_s3_chunked_video_response($key, $metadata, $mime);
+    } catch (Throwable $error) {
+        cps_internal_error($error);
+    }
 }
 
 function cps_stream_encrypted_video_response(string $path, string $mime): void
@@ -2784,6 +3071,49 @@ function cps_stream_chunked_video_response($input, array $metadata, string $mime
     }
 
     fclose($input);
+    exit;
+}
+
+function cps_stream_s3_chunked_video_response(string $key, array $metadata, string $mime): void
+{
+    $size = (int)$metadata['plain_size'];
+
+    if ($size < 1) {
+        cps_error('Arquivo de video invalido.', 500);
+    }
+
+    [$start, $end, $status] = cps_video_range($size);
+    cps_send_video_headers($mime, $size, $start, $end, $status);
+
+    $chunkSize = (int)$metadata['chunk_size'];
+    $noncePrefix = (string)$metadata['nonce_prefix'];
+    $dataOffset = (int)$metadata['data_offset'];
+    $firstChunk = intdiv($start, $chunkSize);
+    $lastChunk = intdiv($end, $chunkSize);
+
+    for ($chunkIndex = $firstChunk; $chunkIndex <= $lastChunk; $chunkIndex += 1) {
+        $plainChunkStart = $chunkIndex * $chunkSize;
+        $plainLength = min($chunkSize, $size - $plainChunkStart);
+        $cipherLength = $plainLength + SODIUM_CRYPTO_SECRETBOX_MACBYTES;
+        $cipherOffset = $dataOffset + ($chunkIndex * ($chunkSize + SODIUM_CRYPTO_SECRETBOX_MACBYTES));
+        $cipher = cps_s3_get_range($key, $cipherOffset, $cipherOffset + $cipherLength - 1);
+        $plain = sodium_crypto_secretbox_open($cipher, cps_video_chunk_nonce($noncePrefix, $chunkIndex), cps_crypto_key());
+
+        if (!is_string($plain)) {
+            throw new RuntimeException('Nao foi possivel descriptografar bloco remoto do video.');
+        }
+
+        $sliceStart = max(0, $start - $plainChunkStart);
+        $sliceEnd = min($plainLength - 1, $end - $plainChunkStart);
+        echo substr($plain, $sliceStart, $sliceEnd - $sliceStart + 1);
+
+        unset($cipher, $plain);
+
+        if (connection_status() !== CONNECTION_NORMAL) {
+            break;
+        }
+    }
+
     exit;
 }
 
@@ -2977,23 +3307,33 @@ function cps_save_video_upload(): string
     cps_validate_video_dimensions($_FILES['video_file']['tmp_name']);
 
     $relativeDir = 'private/videos';
-    $dir = cps_storage_path($relativeDir);
-
-    if (!is_dir($dir)) {
-        mkdir($dir, 0775, true);
-    }
-
     $filename = bin2hex(random_bytes(16)) . '.' . $extension . '.enc';
-    $target = $dir . '/' . $filename;
+    $relativePath = $relativeDir . '/' . $filename;
+    $target = cps_video_storage_driver() === 's3' ? cps_temp_video_path() : cps_storage_path($relativePath);
 
     try {
+        if (cps_video_storage_driver() !== 's3') {
+            $dir = dirname($target);
+
+            if (!is_dir($dir)) {
+                mkdir($dir, 0775, true);
+            }
+        }
+
         cps_encrypt_file($_FILES['video_file']['tmp_name'], $target);
+
+        if (cps_video_storage_driver() === 's3') {
+            cps_s3_put_object($relativePath, $target);
+            @unlink($target);
+            return 's3:' . $relativePath;
+        }
     } catch (Throwable $error) {
+        @unlink($target);
         error_log('[CPS Academy] Video upload encryption failed: ' . $error->getMessage());
         cps_error('Nao foi possivel salvar o video.');
     }
 
-    return $relativeDir . '/' . $filename;
+    return $relativePath;
 }
 
 function cps_migrate_uploaded_videos(PDO $pdo): void

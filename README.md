@@ -99,6 +99,8 @@ O projeto agora tem:
 - `docker-compose.prod.yml` para producao.
 - `DB_MANAGED=true` para conectar em banco MySQL independente sem tentar criar usuario root.
 - `DB_MANAGED=false` com perfil `local-db` para usar MySQL no Docker em uma VPS de apresentacao.
+- `VIDEO_STORAGE_DRIVER=s3` para guardar videos criptografados em Cloudflare R2 ou AWS S3.
+- `docs/STORAGE_BANCO_INDEPENDENTE.md` com a arquitetura recomendada para MySQL independente + storage de videos.
 - Limites PHP ajustados para upload de video de demonstracao em `docker/php/uploads.ini`.
 - HTTPS obrigatorio em producao para proteger login, token e dados em transito.
 

@@ -1,7 +1,7 @@
 FROM php:8.3-fpm-alpine
 
-RUN apk add --no-cache ffmpeg nginx \
-    && docker-php-ext-install opcache pdo_mysql
+RUN apk add --no-cache curl-dev ffmpeg nginx \
+    && docker-php-ext-install curl opcache pdo_mysql
 
 WORKDIR /app
 
