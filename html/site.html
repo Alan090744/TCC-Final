@@ -82,7 +82,7 @@
       </div>
     </header>
     <main>
-      <section class="section courses-preview">
+      <section class="section courses-preview" id="cursos">
         <div class="section-heading">
           <h2>Explore nossos cursos</h2>
           <div class="filters" aria-label="Filtros de cursos">
@@ -413,14 +413,18 @@
         </div>
       </section>
     </main>
-    <footer class="footer">
+    <footer class="footer" id="contato">
       <strong>CPS Academy</strong>
       <nav aria-label="Links do rodapé">
         <a href="#sobre">Sobre</a>
-        <a href="pagina2.html">Cursos</a>
-        <a href="pagina2.html">Trilhas</a>
-        <a href="mailto:contato@cpsacademy.local">Contato</a>
+        <a href="#cursos">Cursos</a>
+        <a href="pagina2.html#trilhas">Trilhas</a>
+        <a href="#contato">Contato</a>
       </nav>
+      <div class="footer-contact" aria-label="Contato da plataforma">
+        <span>Suporte da plataforma</span>
+        <a href="login.html?perfil=aluno">Acessar atendimento</a>
+      </div>
       <small>© 2026 CPS Academy. Todos os direitos reservados.</small>
     </footer>
     <script src="../js/runtime-config.js"></script>
